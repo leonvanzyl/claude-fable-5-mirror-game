@@ -55,6 +55,47 @@ export function hookSnapshot(page: Page): Promise<HookSnapshot> {
 }
 
 /**
+ * Decode two PNG screenshots in the browser and return the fraction of
+ * pixels whose any-channel difference exceeds 12/255 (visual change gauge).
+ */
+export async function diffRatio(page: Page, a: Uint8Array, b: Uint8Array): Promise<number> {
+  const toB64 = (buf: Uint8Array) =>
+    (buf as unknown as { toString(enc: string): string }).toString('base64')
+  return page.evaluate(
+    async (args: { a: string; b: string }) => {
+      const load = async (data: string) => {
+        const img = new Image()
+        img.src = `data:image/png;base64,${data}`
+        await img.decode()
+        const c = document.createElement('canvas')
+        c.width = img.width
+        c.height = img.height
+        const ctx = c.getContext('2d')
+        if (!ctx) throw new Error('2d context unavailable')
+        ctx.drawImage(img, 0, 0)
+        return ctx.getImageData(0, 0, img.width, img.height)
+      }
+      const [ia, ib] = await Promise.all([load(args.a), load(args.b)])
+      const n = Math.min(ia.data.length, ib.data.length)
+      let changed = 0
+      let total = 0
+      for (let i = 0; i < n; i += 4) {
+        total++
+        if (
+          Math.abs(ia.data[i]! - ib.data[i]!) > 12 ||
+          Math.abs(ia.data[i + 1]! - ib.data[i + 1]!) > 12 ||
+          Math.abs(ia.data[i + 2]! - ib.data[i + 2]!) > 12
+        ) {
+          changed++
+        }
+      }
+      return changed / total
+    },
+    { a: toB64(a), b: toB64(b) },
+  )
+}
+
+/**
  * Decode a PNG screenshot in the browser (zero extra deps) and sample the
  * given pixel coordinates. Returns [r,g,b] (0-255) per requested point.
  */

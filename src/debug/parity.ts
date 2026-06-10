@@ -133,7 +133,19 @@ export class ParityHarness {
     )
   }
 
-  async run(): Promise<ParityResult> {
+  private running: Promise<ParityResult> | null = null
+
+  /** Serialized: concurrent calls share one in-flight check (the staging
+   *  buffer cannot be mapped twice). */
+  run(): Promise<ParityResult> {
+    if (this.running) return this.running
+    this.running = this.runInner().finally(() => {
+      this.running = null
+    })
+    return this.running
+  }
+
+  private async runInner(): Promise<ParityResult> {
     const camera = basisFromLookAt(
       PARITY_CAMERA.position,
       PARITY_CAMERA.target,

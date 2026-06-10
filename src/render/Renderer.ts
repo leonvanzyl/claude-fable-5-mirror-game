@@ -1,22 +1,21 @@
 /**
- * Owns per-frame pass encoding (compute trace → blit) and the size-dependent
- * GPU resources. Feature 04: primitives come from the Scene via SceneBuffer;
- * render modes switchable through the hook.
+ * Owns per-frame pass encoding (compute trace → blit), the size-dependent
+ * GPU resources, and — from Feature 05 — THE resize path: one onResize
+ * owns canvas sizing, storage-texture reallocation, and dependent bind-group
+ * rebuilds. A bind group referencing a destroyed texture is impossible by
+ * construction: both rebuild together, atomically, in one place.
  */
 import type { GpuContext } from '../gpu/GpuContext'
 import { BlitPipeline } from '../gpu/pipelines/BlitPipeline'
 import { TracePipeline } from '../gpu/pipelines/TracePipeline'
 import { FRAME_UNIFORM_SIZE, writeFrameUniform, type FrameState } from '../gpu/layout'
 import { SceneBuffer } from '../gpu/SceneBuffer'
-import { basisFromLookAt } from '../scene/cameraBasis'
+import type { OrbitCamera } from '../scene/OrbitCamera'
 import type { Scene } from '../scene/Scene'
-import type { Vec3 } from '../math/vec3'
 
-export interface CameraConfig {
-  position: Vec3
-  target: Vec3
-  fovY: number
-}
+/** Effective resolution = canvas px × min(DPR, 1.5) × renderScale (§9). */
+export const DPR_CAP = 1.5
+const RESIZE_DEBOUNCE_MS = 100
 
 export class Renderer {
   private outputTexture: GPUTexture | null = null
@@ -27,7 +26,18 @@ export class Renderer {
 
   /** Debug render mode (REQUIREMENTS §5.6); normals until lighting lands. */
   renderMode = 1
+  private renderScale_ = 0.75 // medium preset default (§9)
   private frameIndex = 0
+
+  private canvas: HTMLCanvasElement | null = null
+  private resizeObserver: ResizeObserver | null = null
+  private resizeTimer: number | null = null
+  /** Internal trace-target size (canvas px × renderScale). */
+  private traceWidth = 0
+  private traceHeight = 0
+
+  /** Forward-wired for F07: called whenever size/scale invalidates history. */
+  onInvalidate: (() => void) | null = null
 
   private constructor(
     private readonly gpu: GpuContext,
@@ -35,7 +45,7 @@ export class Renderer {
     private readonly blit: BlitPipeline,
     readonly sceneBuffer: SceneBuffer,
     private readonly scene: Scene,
-    public camera: CameraConfig,
+    public camera: OrbitCamera,
   ) {
     this.sceneBindGroup = trace.createSceneBindGroup(gpu.device, sceneBuffer.buffer)
   }
@@ -43,7 +53,7 @@ export class Renderer {
   static async create(
     gpu: GpuContext,
     scene: Scene,
-    camera: CameraConfig,
+    camera: OrbitCamera,
     errors: string[],
   ): Promise<Renderer> {
     const trace = await TracePipeline.create(gpu.device, errors)
@@ -52,31 +62,94 @@ export class Renderer {
     return new Renderer(gpu, trace, blit, sceneBuffer, scene, camera)
   }
 
-  /** (Re)create size-dependent resources when the canvas size changes. */
-  private ensureTargets(width: number, height: number): void {
-    if (
-      this.outputTexture &&
-      this.outputTexture.width === width &&
-      this.outputTexture.height === height
-    ) {
-      return
+  get renderScale(): number {
+    return this.renderScale_
+  }
+
+  set renderScale(value: number) {
+    const clamped = Math.min(2, Math.max(0.1, value))
+    if (clamped === this.renderScale_) return
+    this.renderScale_ = clamped
+    if (this.canvas) this.applySize(this.canvas.width, this.canvas.height)
+  }
+
+  /**
+   * Take ownership of canvas sizing. Applies the initial size immediately;
+   * subsequent ResizeObserver events are debounced ~100 ms.
+   */
+  attachCanvas(canvas: HTMLCanvasElement): void {
+    this.canvas = canvas
+
+    const initialDpr = Math.min(window.devicePixelRatio || 1, DPR_CAP)
+    this.applyCanvasSize(
+      Math.max(1, Math.round(canvas.clientWidth * initialDpr)),
+      Math.max(1, Math.round(canvas.clientHeight * initialDpr)),
+    )
+
+    this.resizeObserver = new ResizeObserver((entries) => {
+      const entry = entries[0]
+      if (!entry) return
+      let physW: number
+      let physH: number
+      const cssW = entry.contentBoxSize?.[0]?.inlineSize ?? canvas.clientWidth
+      const cssH = entry.contentBoxSize?.[0]?.blockSize ?? canvas.clientHeight
+      if (entry.devicePixelContentBoxSize && entry.devicePixelContentBoxSize.length > 0) {
+        physW = entry.devicePixelContentBoxSize[0]!.inlineSize
+        physH = entry.devicePixelContentBoxSize[0]!.blockSize
+      } else {
+        const dpr = window.devicePixelRatio || 1
+        physW = Math.round(cssW * dpr)
+        physH = Math.round(cssH * dpr)
+      }
+      // Cap the DPR contribution at 1.5 (§9).
+      physW = Math.min(physW, Math.round(cssW * DPR_CAP))
+      physH = Math.min(physH, Math.round(cssH * DPR_CAP))
+
+      if (this.resizeTimer !== null) window.clearTimeout(this.resizeTimer)
+      this.resizeTimer = window.setTimeout(() => {
+        this.resizeTimer = null
+        this.applyCanvasSize(Math.max(1, physW), Math.max(1, physH))
+      }, RESIZE_DEBOUNCE_MS)
+    })
+    this.resizeObserver.observe(canvas)
+  }
+
+  /** THE single resize owner (R3). */
+  private applyCanvasSize(physW: number, physH: number): void {
+    if (!this.canvas) return
+    if (this.canvas.width !== physW || this.canvas.height !== physH) {
+      this.canvas.width = physW
+      this.canvas.height = physH
     }
+    this.applySize(physW, physH)
+  }
+
+  private applySize(physW: number, physH: number): void {
+    const w = Math.max(1, Math.round(physW * this.renderScale_))
+    const h = Math.max(1, Math.round(physH * this.renderScale_))
+    if (this.outputTexture && this.traceWidth === w && this.traceHeight === h) return
+
+    this.traceWidth = w
+    this.traceHeight = h
     this.outputTexture?.destroy()
     this.outputTexture = this.gpu.device.createTexture({
       label: 'trace-output',
-      size: { width, height },
+      size: { width: w, height: h },
       format: 'rgba16float',
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
     })
+    // Rebuild EVERY dependent bind group in the same breath — no frame can
+    // observe a bind group referencing the destroyed texture.
     const view = this.outputTexture.createView()
     this.traceOutputBindGroup = this.trace.createOutputBindGroup(this.gpu.device, view)
     this.blitSrcBindGroup = this.blit.createSrcBindGroup(this.gpu.device, view)
+    this.onInvalidate?.()
   }
 
-  frame(canvas: HTMLCanvasElement, timeSeconds: number): void {
-    const width = canvas.width
-    const height = canvas.height
-    this.ensureTargets(width, height)
+  frame(timeSeconds: number): void {
+    if (!this.canvas || !this.outputTexture) return
+    const w = this.traceWidth
+    const h = this.traceHeight
 
     // Scene buffer: full rewrite only when sceneVersion changes (§5.1).
     this.sceneBuffer.sync({
@@ -91,16 +164,10 @@ export class Renderer {
       },
     })
 
-    const camera = basisFromLookAt(
-      this.camera.position,
-      this.camera.target,
-      this.camera.fovY,
-      width / height,
-    )
     const state: FrameState = {
-      camera,
-      width,
-      height,
+      camera: this.camera.basis(w / h),
+      width: w,
+      height: h,
       renderMode: this.renderMode,
       timeSeconds,
       primCount: this.sceneBuffer.primCount,
@@ -110,7 +177,7 @@ export class Renderer {
     this.gpu.device.queue.writeBuffer(this.trace.frameBuffer, 0, this.frameScratch)
 
     const encoder = this.gpu.device.createCommandEncoder({ label: 'frame' })
-    this.trace.encode(encoder, this.sceneBindGroup, this.traceOutputBindGroup!, width, height)
+    this.trace.encode(encoder, this.sceneBindGroup, this.traceOutputBindGroup!, w, h)
     this.blit.encode(
       encoder,
       this.blitSrcBindGroup!,
@@ -120,12 +187,12 @@ export class Renderer {
   }
 
   get resolution(): [number, number] {
-    return this.outputTexture
-      ? [this.outputTexture.width, this.outputTexture.height]
-      : [0, 0]
+    return [this.traceWidth, this.traceHeight]
   }
 
   dispose(): void {
+    this.resizeObserver?.disconnect()
+    if (this.resizeTimer !== null) window.clearTimeout(this.resizeTimer)
     this.outputTexture?.destroy()
     this.outputTexture = null
     this.sceneBuffer.dispose()

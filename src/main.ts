@@ -2,18 +2,21 @@
  * Boot, wiring, and RAF loop ownership.
  *
  * The hook is created BEFORE async boot so failure modes are observable from
- * tests. Feature 04: scene comes from the TS Scene registry through the
- * SceneBuffer; hook v2 adds dump()/setRenderMode()/runParityCheck().
+ * tests. Feature 05: orbit camera + input + renderer-owned resize/DPR.
  */
 import { createHook, FrameTimer, type MirrorForgeDump } from './debug/hook'
 import { ParityHarness } from './debug/parity'
 import { GpuContext } from './gpu/GpuContext'
+import { InputManager } from './input/InputManager'
 import { buildDevChamber, DEV_CAMERA } from './levels/devChamber'
-import { length, sub } from './math/vec3'
 import { Renderer } from './render/Renderer'
+import { orbitFromLookAt } from './scene/OrbitCamera'
 import { showUnsupportedScreen } from './ui/UnsupportedScreen'
 
 const hook = createHook()
+
+const ORBIT_SENSITIVITY = 0.005 // radians per pixel
+const WHEEL_ZOOM_RATE = 0.0015 // zoom factor per wheel-pixel
 
 let rafId = 0
 let disposeBoot: (() => void) | null = null
@@ -29,9 +32,10 @@ async function boot(): Promise<void> {
   let renderer: Renderer
   let parity: ParityHarness
   const scene = buildDevChamber()
+  const camera = orbitFromLookAt(DEV_CAMERA.position, DEV_CAMERA.target, DEV_CAMERA.fovY)
   try {
     gpu = await GpuContext.init(canvas, hook.errors)
-    renderer = await Renderer.create(gpu, scene, DEV_CAMERA, hook.errors)
+    renderer = await Renderer.create(gpu, scene, camera, hook.errors)
     parity = await ParityHarness.create(gpu.device, hook.errors)
   } catch (e) {
     const reason = e instanceof Error ? e.message : String(e)
@@ -40,41 +44,43 @@ async function boot(): Promise<void> {
     return
   }
 
+  renderer.attachCanvas(canvas)
+
+  const input = new InputManager(canvas, {
+    onDrag: (dx, dy) => {
+      // Dragging right orbits the camera left around the target (the scene
+      // appears to follow the cursor); dragging up raises the eye.
+      camera.orbit(-dx * ORBIT_SENSITIVITY, dy * ORBIT_SENSITIVITY)
+    },
+    onWheel: (delta) => {
+      camera.zoom(Math.exp(delta * WHEEL_ZOOM_RATE))
+    },
+  })
+  input.attach()
+
   // Hook v2 (REQUIREMENTS §5.7).
   hook.setRenderMode = (n: number) => {
     renderer.renderMode = n
   }
   hook.runParityCheck = () => parity.run()
-  hook.dump = (): MirrorForgeDump => {
-    const offset = sub(renderer.camera.position, renderer.camera.target)
-    const dist = length(offset)
-    return {
-      camera: {
-        azimuth: Math.atan2(offset.x, offset.z),
-        elevation: Math.asin(offset.y / dist),
-        dist,
-      },
-      primCount: renderer.sceneBuffer.primCount,
-      materialCount: 0,
-      beam: { segments: [], hitReceiver: false },
-      puzzleState: 'none',
-      selectedEntityId: -1,
-      renderScale: 1,
-      bounces: 0,
-      resolution: renderer.resolution,
-    }
-  }
-
-  const resize = (): void => {
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5)
-    canvas.width = Math.max(1, Math.floor(canvas.clientWidth * dpr))
-    canvas.height = Math.max(1, Math.floor(canvas.clientHeight * dpr))
-  }
-  resize()
-  window.addEventListener('resize', resize)
+  hook.dump = (): MirrorForgeDump => ({
+    camera: {
+      azimuth: camera.azimuth,
+      elevation: camera.elevation,
+      dist: camera.distance,
+    },
+    primCount: renderer.sceneBuffer.primCount,
+    materialCount: 0,
+    beam: { segments: [], hitReceiver: false },
+    puzzleState: 'none',
+    selectedEntityId: -1,
+    renderScale: renderer.renderScale,
+    bounces: 0,
+    resolution: renderer.resolution,
+  })
 
   disposeBoot = () => {
-    window.removeEventListener('resize', resize)
+    input.dispose()
     renderer.dispose()
     gpu.device.destroy()
   }
@@ -88,7 +94,7 @@ async function boot(): Promise<void> {
     hook.fps = fps
     hook.frameMs = frameMs
 
-    renderer.frame(canvas, now / 1000)
+    renderer.frame(now / 1000)
 
     hook.frameCount++
     hook.ready = true

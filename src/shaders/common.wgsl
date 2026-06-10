@@ -119,7 +119,8 @@ fn faceNormal(outward: vec3f, rayDir: vec3f) -> vec3f {
   return outward;
 }
 
-// NaN-suppressing min/max (NaN loses) — port of minSafe/maxSafe.
+// NaN-suppressing min/max — exact port of the TS ternaries minSafe/maxSafe
+// (a NaN first argument loses; comparisons with NaN are false).
 fn minSafe(a: f32, b: f32) -> f32 {
   return select(b, a, a < b);
 }
