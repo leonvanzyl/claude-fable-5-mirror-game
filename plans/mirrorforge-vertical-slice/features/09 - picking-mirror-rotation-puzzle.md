@@ -9,13 +9,13 @@ The complete play loop: click to select a mirror → rotate it (drag or Q/E) →
 
 ## Requirements
 
-- [ ] R1. `PickingSystem`: screen point → world ray via the camera basis math (same formula as shader ray-gen, REQUIREMENTS §6) → `nearestHit` over `PICKABLE`-flagged prims (reusing the F02 kernel — no new intersection code) → entity id or null.
-- [ ] R2. `MirrorController`: selected mirror rotates with **one DOF — yaw about world-Y**, continuous (no snapping); horizontal drag and Q/E keys; sensitivity tuned so a full drag across the canvas ≈ 180°; every change → quaternion update → `BeamSimulator` re-sim → beam slots rewrite → `sceneVersion++`.
-- [ ] R3. Selection feedback: `SELECTED` flag bit set on the picked entity; the shader adds a **pulsing emissive tint** to flagged prims (screen-space outlines are awkward in a pure ray tracer — don't attempt them). Clicking empty space deselects.
-- [ ] R4. `PuzzleSystem`: state machine `playing → won` driven solely by `BeamSimulator.hitReceiver`; on win — receiver emissive ramps up, beam color shifts, HUD banner; further mirror input locked until reset.
-- [ ] R5. HUD (`src/ui/Hud.ts`, DOM): start overlay (title + control hints, dismiss on first interaction), minimal in-game hint line, win banner, reset button. `R` key + button → full level reset (mirror angles, selection, puzzle state, accumulation).
-- [ ] R6. `level1.ts` finalized: solution requires 2–3 bounces; receiver disc radius gives a few degrees of tolerance; `solutionYaw` values recorded in the level def **for tests**.
-- [ ] R7. Hook additions: `dump().puzzleState`, `dump().selectedEntityId`, `setMirrorAngle(id, radians)`, `resetPuzzle()`.
+- [x] R1. `PickingSystem`: screen point → world ray via the camera basis math (same formula as shader ray-gen, REQUIREMENTS §6) → `nearestHit` over `PICKABLE`-flagged prims (reusing the F02 kernel — no new intersection code) → entity id or null.
+- [x] R2. `MirrorController`: selected mirror rotates with **one DOF — yaw about world-Y**, continuous (no snapping); horizontal drag and Q/E keys; sensitivity tuned so a full drag across the canvas ≈ 180°; every change → quaternion update → `BeamSimulator` re-sim → beam slots rewrite → `sceneVersion++`.
+- [x] R3. Selection feedback: `SELECTED` flag bit set on the picked entity; the shader adds a **pulsing emissive tint** to flagged prims (screen-space outlines are awkward in a pure ray tracer — don't attempt them). Clicking empty space deselects.
+- [x] R4. `PuzzleSystem`: state machine `playing → won` driven solely by `BeamSimulator.hitReceiver`; on win — receiver emissive ramps up, beam color shifts, HUD banner; further mirror input locked until reset.
+- [x] R5. HUD (`src/ui/Hud.ts`, DOM): start overlay (title + control hints, dismiss on first interaction), minimal in-game hint line, win banner, reset button. `R` key + button → full level reset (mirror angles, selection, puzzle state, accumulation).
+- [x] R6. `level1.ts` finalized: solution requires 2–3 bounces; receiver disc radius gives a few degrees of tolerance; `solutionYaw` values recorded in the level def **for tests**.
+- [x] R7. Hook additions: `dump().puzzleState`, `dump().selectedEntityId`, `setMirrorAngle(id, radians)`, `resetPuzzle()`.
 
 ## Technical implementation
 
@@ -32,9 +32,9 @@ Clicking a mirror makes it pulse; dragging rotates it while the beam zigzag upda
 
 ## Acceptance criteria
 
-- [ ] Unit: picking (known camera + screen point → expected entity id, including a miss case); puzzle state transitions (`playing→won`, locked input, reset→`playing`).
-- [ ] e2e **programmatic solve**: `setMirrorAngle(id, solutionYaw)` for each mirror → `dump().puzzleState === 'won'` AND receiver-region pixel brightness jumps vs pre-solve capture.
-- [ ] e2e **real-input solve** (one slower test): synthetic pointer click on a mirror → `selectedEntityId` set → drag to solution → won.
-- [ ] e2e reset: after win, reset → `dump()` deep-matches the initial state dump (camera excluded).
-- [ ] `artifacts/f09-won.png` (win state) + `artifacts/f09-playing.png` reviewed.
-- [ ] `npm run verify` green.
+- [x] Unit: picking (known camera + screen point → expected entity id, including a miss case); puzzle state transitions (`playing→won`, locked input, reset→`playing`).
+- [x] e2e **programmatic solve**: `setMirrorAngle(id, solutionYaw)` for each mirror → `dump().puzzleState === 'won'` AND receiver-region pixel brightness jumps vs pre-solve capture.
+- [x] e2e **real-input solve** (one slower test): synthetic pointer click on a mirror → `selectedEntityId` set → drag to solution → won.
+- [x] e2e reset: after win, reset → `dump()` deep-matches the initial state dump (camera excluded).
+- [x] `artifacts/f09-won.png` (win state) + `artifacts/f09-playing.png` reviewed.
+- [x] `npm run verify` green.

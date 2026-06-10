@@ -78,6 +78,10 @@ fn segSegDistanceSq(a1: vec3f, b1: vec3f, a2: vec3f, b2: vec3f) -> f32 {
   var t = 0.0;
   if (e > 1e-12) {
     t = (b * s + f) / e;
+  } else {
+    // Degenerate second segment (a point): closest point on segment 1 to it
+    // (F08 review finding — latent until a near-zero-length beam exists).
+    s = clamp(-c / max(a, 1e-12), 0.0, 1.0);
   }
   if (t < 0.0) {
     t = 0.0;
@@ -180,6 +184,13 @@ fn renderBeauty(primary: Ray, rng: ptr<function, u32>) -> vec3f {
 
     // Emission is added regardless of surface type.
     radiance += throughput * mat.emissive.rgb * mat.emissive.w;
+
+    // Selection feedback (F09 R3): pulsing emissive tint on SELECTED prims
+    // (bit 32). Screen-space outlines are awkward in a pure ray tracer.
+    if ((prim.info.z & 32u) != 0u) {
+      let pulse = 0.55 + 0.45 * sin(frame.up.w * 5.0);
+      radiance += throughput * vec3f(0.25, 0.55, 1.0) * (0.6 * pulse);
+    }
 
     let isMirror = roughness < MIRROR_ROUGHNESS_MAX;
     if (isMirror && bounce < maxBounces) {

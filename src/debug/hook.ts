@@ -35,6 +35,8 @@ export interface MirrorForgeHook {
   setAccumulationEnabled?: (enabled: boolean) => void
   // v4 (Feature 08) — sets a mirror's yaw and re-simulates the beam.
   setMirrorAngle?: (id: number, radians: number) => void
+  // v5 (Feature 09) — full level reset (mirrors, selection, puzzle state).
+  resetPuzzle?: () => void
 }
 
 declare global {

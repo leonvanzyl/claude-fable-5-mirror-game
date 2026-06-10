@@ -2,35 +2,43 @@
  * Boot, wiring, and RAF loop ownership.
  *
  * The hook is created BEFORE async boot so failure modes are observable from
- * tests. Feature 08: level1 is the default scene with the gameplay beam;
- * `?scene=dev` loads the dev chamber (engine test scenes keep their
- * controlled geometry).
+ * tests. Feature 09: the complete play loop — pick, rotate, live beam, win,
+ * reset. `?scene=dev` loads the dev chamber for the engine test suite.
  */
 import { createHook, FrameTimer, type MirrorForgeDump } from './debug/hook'
 import { ParityHarness } from './debug/parity'
 import { beamDisplaySegments, simulateBeam, type BeamResult } from './game/BeamSimulator'
+import { MirrorController } from './game/MirrorController'
+import { pickEntity } from './game/PickingSystem'
+import { PuzzleSystem } from './game/PuzzleSystem'
 import { GpuContext } from './gpu/GpuContext'
 import { InputManager } from './input/InputManager'
 import { buildDevChamber, DEV_CAMERA } from './levels/devChamber'
 import { buildLevel1, type LevelData } from './levels/level1'
-import { quatFromAxisAngle } from './math/quat'
 import { vec3 } from './math/vec3'
 import { Renderer } from './render/Renderer'
 import { OrbitCamera, orbitFromLookAt } from './scene/OrbitCamera'
+import { Hud } from './ui/Hud'
 import { showUnsupportedScreen } from './ui/UnsupportedScreen'
 
 const hook = createHook()
 
 const ORBIT_SENSITIVITY = 0.005 // radians per pixel
 const WHEEL_ZOOM_RATE = 0.0015 // zoom factor per wheel-pixel
+const KEY_ROTATE_STEP = 0.035 // radians per Q/E keydown (with repeat)
+
+// Win-state material targets (restored on reset).
+const RECEIVER_WIN_EMISSIVE = { color: vec3(0.35, 1.0, 0.5), strength: 20 }
+const BEAM_WIN_EMISSIVE = { color: vec3(0.3, 1.0, 0.45), strength: 14 }
 
 let rafId = 0
 let disposeBoot: (() => void) | null = null
 
 async function boot(): Promise<void> {
   const canvas = document.getElementById('canvas') as HTMLCanvasElement | null
-  if (!canvas) {
-    hook.errors.push('boot failed: #canvas element not found')
+  const overlay = document.getElementById('overlay')
+  if (!canvas || !overlay) {
+    hook.errors.push('boot failed: #canvas/#overlay element not found')
     return
   }
 
@@ -71,10 +79,44 @@ async function boot(): Promise<void> {
 
   renderer.attachCanvas(canvas)
 
-  // --- Gameplay beam (F08): re-simulated ONLY on scene mutation, never per
-  // frame. Each re-sim updates the beam capsules and bumps sceneVersion
-  // (forgetting the bump = ghost beams in accumulation).
+  // --- Game systems (level scenes only) ---------------------------------------
+  const puzzle = new PuzzleSystem()
   let beamResult: BeamResult | null = null
+  let hud: Hud | null = null
+  let controller: MirrorController | null = null
+
+  // Original material values mutated by the win effects (for reset).
+  const receiverMat = level ? scene.materials[scene.get(level.receiver.entityId)!.materialIdx]! : null
+  const beamMat = level ? scene.materials[level.beamMaterialIdx]! : null
+  const initialReceiverEmissive = receiverMat
+    ? { color: { ...receiverMat.emissive }, strength: receiverMat.emissiveStrength }
+    : null
+  const initialBeamEmissive = beamMat
+    ? { color: { ...beamMat.emissive }, strength: beamMat.emissiveStrength }
+    : null
+
+  const applyWinEffects = (): void => {
+    if (!receiverMat || !beamMat) return
+    receiverMat.emissive = RECEIVER_WIN_EMISSIVE.color
+    receiverMat.emissiveStrength = RECEIVER_WIN_EMISSIVE.strength
+    beamMat.emissive = BEAM_WIN_EMISSIVE.color
+    beamMat.emissiveStrength = BEAM_WIN_EMISSIVE.strength
+    scene.bumpVersion()
+    hud?.showWin()
+  }
+
+  const clearWinEffects = (): void => {
+    if (!receiverMat || !beamMat || !initialReceiverEmissive || !initialBeamEmissive) return
+    receiverMat.emissive = { ...initialReceiverEmissive.color }
+    receiverMat.emissiveStrength = initialReceiverEmissive.strength
+    beamMat.emissive = { ...initialBeamEmissive.color }
+    beamMat.emissiveStrength = initialBeamEmissive.strength
+    scene.bumpVersion()
+    hud?.hideWin()
+  }
+
+  // Re-simulated ONLY on scene mutation, never per frame. Win check runs
+  // after every re-sim (F09 R4).
   const resimulateBeam = (): void => {
     if (!level) return
     beamResult = simulateBeam(
@@ -84,20 +126,83 @@ async function boot(): Promise<void> {
     )
     renderer.setBeam(beamDisplaySegments(beamResult), level.beamMaterialIdx)
     scene.bumpVersion()
+    if (puzzle.onBeamUpdate(beamResult)) {
+      applyWinEffects()
+    }
   }
-  resimulateBeam()
+
+  const resetPuzzle = (): void => {
+    if (!level || !controller) return
+    puzzle.reset()
+    clearWinEffects()
+    controller.reset() // restores yaws + clears selection + re-sims
+  }
+
+  if (level) {
+    controller = new MirrorController(scene, level.mirrors, resimulateBeam)
+    hud = new Hud(overlay, { onReset: resetPuzzle })
+    resimulateBeam()
+  }
+
+  // --- Input -------------------------------------------------------------------
+  // Drag disambiguation (F09): pointer-down on the SELECTED mirror =
+  // rotate-drag; anywhere else = orbit. Sub-slop release = click (select).
+  let dragMode: 'orbit' | 'rotate' = 'orbit'
+
+  const pickAt = (cssX: number, cssY: number): number | null => {
+    const w = canvas.clientWidth
+    const h = canvas.clientHeight
+    return pickEntity(scene, camera.basis(w / h), cssX, cssY, w, h)
+  }
 
   const input = new InputManager(canvas, {
+    onDragStart: (e) => {
+      hud?.dismissStart()
+      dragMode = 'orbit'
+      if (controller && controller.selectedId !== null && !puzzle.locked) {
+        const rect = canvas.getBoundingClientRect()
+        const picked = pickAt(e.clientX - rect.left, e.clientY - rect.top)
+        if (picked === controller.selectedId) dragMode = 'rotate'
+      }
+    },
     onDrag: (dx, dy) => {
-      camera.orbit(-dx * ORBIT_SENSITIVITY, dy * ORBIT_SENSITIVITY)
+      if (dragMode === 'rotate' && controller && !puzzle.locked) {
+        // Full drag across the canvas ≈ 180°.
+        controller.rotateBy(dx * (Math.PI / Math.max(1, canvas.clientWidth)))
+      } else {
+        camera.orbit(-dx * ORBIT_SENSITIVITY, dy * ORBIT_SENSITIVITY)
+      }
     },
     onWheel: (delta) => {
+      hud?.dismissStart()
       camera.zoom(Math.exp(delta * WHEEL_ZOOM_RATE))
+    },
+    onClick: (x, y) => {
+      if (!controller) return
+      controller.select(pickAt(x, y)) // null/non-mirror deselects
+      hud?.setHint(
+        controller.selectedId !== null
+          ? 'drag horizontally or press Q / E to rotate'
+          : 'click a mirror to select it',
+      )
     },
   })
   input.attach()
 
-  // Hook (REQUIREMENTS §5.7).
+  const onKeyDown = (e: KeyboardEvent): void => {
+    hud?.dismissStart()
+    if (!controller) return
+    if (e.key === 'r' || e.key === 'R') {
+      resetPuzzle()
+      return
+    }
+    if (puzzle.locked) return
+    if (e.key === 'q' || e.key === 'Q') controller.rotateBy(KEY_ROTATE_STEP)
+    if (e.key === 'e' || e.key === 'E') controller.rotateBy(-KEY_ROTATE_STEP)
+  }
+  window.addEventListener('keydown', onKeyDown)
+
+  // --- Hook (REQUIREMENTS §5.7) -------------------------------------------------
   hook.setRenderMode = (n: number) => {
     renderer.renderMode = n
   }
@@ -109,11 +214,10 @@ async function boot(): Promise<void> {
   }
   hook.runParityCheck = () => parity.run()
   hook.setMirrorAngle = (id: number, radians: number) => {
-    const entity = scene.get(id)
-    if (!entity) return
-    entity.transform.rotation = quatFromAxisAngle(vec3(0, 1, 0), radians)
-    scene.bumpVersion()
-    resimulateBeam()
+    controller?.setYaw(id, radians)
+  }
+  hook.resetPuzzle = () => {
+    resetPuzzle()
   }
   hook.dump = (): MirrorForgeDump => ({
     camera: {
@@ -132,15 +236,17 @@ async function boot(): Promise<void> {
           hitReceiver: beamResult.hitReceiver,
         }
       : { segments: [], hitReceiver: false },
-    puzzleState: 'none',
-    selectedEntityId: -1,
+    puzzleState: level ? puzzle.state : 'none',
+    selectedEntityId: controller?.selectedId ?? -1,
     renderScale: renderer.renderScale,
     bounces: renderer.currentBounces,
     resolution: renderer.resolution,
   })
 
   disposeBoot = () => {
+    window.removeEventListener('keydown', onKeyDown)
     input.dispose()
+    hud?.dispose()
     renderer.dispose()
     gpu.device.destroy()
   }
