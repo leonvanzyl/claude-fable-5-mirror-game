@@ -4,13 +4,25 @@
  */
 import type { Primitive } from '../core/intersect'
 import { toPrimitive, type Entity, type ShapeDescriptor } from './Entity'
+import type { Material } from './Material'
 import type { Transform } from './Transform'
 
 export class Scene {
   private entities_: Entity[] = []
+  private materials_: Material[] = []
   private nextId = 1
   /** Bumped on any change that affects GPU scene data (REQUIREMENTS §5.1). */
   version = 1
+
+  addMaterial(material: Material): number {
+    this.materials_.push(material)
+    this.bumpVersion()
+    return this.materials_.length - 1
+  }
+
+  get materials(): readonly Material[] {
+    return this.materials_
+  }
 
   add(spec: {
     transform: Transform

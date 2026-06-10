@@ -3,8 +3,8 @@
 // canvas format (bgra8unorm on Windows) is not storage-bindable, so compute
 // can never write the canvas directly (REQUIREMENTS §3).
 //
-// Feature 03: plain pass-through (the trace output is already display-ready
-// normals/sky in [0,1]). Tonemap + gamma arrive with HDR lighting (F06/F07).
+// Feature 06: beauty mode gets ACES-approx tonemap + gamma 2.2; debug render
+// modes pass through untouched (their values are already display-ready).
 
 struct VsOut {
   @builtin(position) pos: vec4f,
@@ -29,10 +29,31 @@ fn vsMain(@builtin(vertex_index) vi: u32) -> VsOut {
 }
 
 @group(0) @binding(0) var srcTex: texture_2d<f32>;
+// (renderMode as f32, unused, unused, unused) — byte layout in layout.ts.
+@group(0) @binding(1) var<uniform> blitParams: vec4f;
+
+// Narkowicz ACES filmic approximation.
+fn acesTonemap(x: vec3f) -> vec3f {
+  let a = 2.51;
+  let b = 0.03;
+  let c = 2.43;
+  let d = 0.59;
+  let e = 0.14;
+  return clamp((x * (a * x + b)) / (x * (c * x + d) + e), vec3f(0.0), vec3f(1.0));
+}
 
 @fragment
 fn fsMain(in: VsOut) -> @location(0) vec4f {
   let dims = vec2f(textureDimensions(srcTex));
   let coord = vec2i(clamp(in.uv * dims, vec2f(0.0), dims - 1.0));
-  return vec4f(textureLoad(srcTex, coord, 0).rgb, 1.0);
+  let hdr = textureLoad(srcTex, coord, 0).rgb;
+
+  let mode = u32(blitParams.x + 0.5);
+  if (mode == 0u) {
+    // Beauty: linear HDR → ACES → gamma 2.2 (canvas format is non-sRGB).
+    let mapped = acesTonemap(hdr);
+    return vec4f(pow(mapped, vec3f(1.0 / 2.2)), 1.0);
+  }
+  // Debug modes are already display-ready [0,1] values.
+  return vec4f(clamp(hdr, vec3f(0.0), vec3f(1.0)), 1.0);
 }

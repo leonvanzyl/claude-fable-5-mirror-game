@@ -52,7 +52,9 @@ test('f04 all primitives: every kind renders; render modes switch', async ({ pag
   expect(dump.primCount).toBe(SCENE.length)
   expect(dump.resolution[0]).toBeGreaterThan(0)
 
-  // Artifact: normals view with every primitive kind visible.
+  // Artifact: normals view with every primitive kind visible (beauty is the
+  // boot default since F06 — this spec exercises the debug views).
+  await page.evaluate(() => window.__mirrorforge.setRenderMode!(1))
   await page.waitForTimeout(200)
   mkdirSync('artifacts', { recursive: true })
   await page.screenshot({ path: 'artifacts/f04-all-primitives.png' })

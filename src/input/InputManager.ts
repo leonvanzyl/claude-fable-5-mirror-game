@@ -4,6 +4,15 @@
  * mirror-drag without rework (Feature 05 R2).
  */
 
+/**
+ * Lifecycle contract (for F09's pick/rotate wiring):
+ *  - onDragStart and onDragEnd ALWAYS bracket every primary-button press,
+ *    even a motionless click.
+ *  - onClick fires additionally, after onDragEnd, when total movement stayed
+ *    under the slop threshold.
+ *  - A pointercancel (browser-aborted gesture) ends the drag WITHOUT
+ *    onClick — a cancel is never a click.
+ */
 export interface InputHandlers {
   /** Pixel deltas while the primary button drags. */
   onDrag?: (dx: number, dy: number, event: PointerEvent) => void
@@ -66,17 +75,21 @@ export class InputManager {
       this.handlers.onDrag?.(dx, dy, e)
     }
 
-    const onPointerUp = (e: PointerEvent): void => {
+    const endDrag = (e: PointerEvent, mayClick: boolean): void => {
       if (!this.dragging || e.pointerId !== this.pointerId) return
       this.dragging = false
       this.pointerId = null
       if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId)
       this.handlers.onDragEnd?.(e)
-      if (this.totalMove < CLICK_SLOP_PX) {
+      if (mayClick && this.totalMove < CLICK_SLOP_PX) {
         const rect = el.getBoundingClientRect()
         this.handlers.onClick?.(e.clientX - rect.left, e.clientY - rect.top, e)
       }
     }
+
+    const onPointerUp = (e: PointerEvent): void => endDrag(e, true)
+    // A browser-aborted gesture is never a click (F05 review finding).
+    const onPointerCancel = (e: PointerEvent): void => endDrag(e, false)
 
     const onWheel = (e: WheelEvent): void => {
       e.preventDefault() // keep page zoom/scroll out of the diorama
@@ -88,7 +101,7 @@ export class InputManager {
     el.addEventListener('pointerdown', onPointerDown)
     el.addEventListener('pointermove', onPointerMove)
     el.addEventListener('pointerup', onPointerUp)
-    el.addEventListener('pointercancel', onPointerUp)
+    el.addEventListener('pointercancel', onPointerCancel)
     el.addEventListener('wheel', onWheel, { passive: false })
     el.addEventListener('contextmenu', onContextMenu)
 
@@ -96,7 +109,7 @@ export class InputManager {
       el.removeEventListener('pointerdown', onPointerDown)
       el.removeEventListener('pointermove', onPointerMove)
       el.removeEventListener('pointerup', onPointerUp)
-      el.removeEventListener('pointercancel', onPointerUp)
+      el.removeEventListener('pointercancel', onPointerCancel)
       el.removeEventListener('wheel', onWheel)
       el.removeEventListener('contextmenu', onContextMenu)
     })

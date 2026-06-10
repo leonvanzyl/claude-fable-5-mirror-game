@@ -49,6 +49,16 @@ export class TracePipeline {
           visibility: GPUShaderStage.COMPUTE,
           buffer: { type: 'read-only-storage' },
         },
+        {
+          binding: 1,
+          visibility: GPUShaderStage.COMPUTE,
+          buffer: { type: 'read-only-storage' },
+        },
+        {
+          binding: 2,
+          visibility: GPUShaderStage.COMPUTE,
+          buffer: { type: 'uniform' },
+        },
       ],
     })
     const outputLayout = device.createBindGroupLayout({
@@ -92,12 +102,21 @@ export class TracePipeline {
     return new TracePipeline(pipeline, frameLayout, sceneLayout, outputLayout, frameBuffer, frameBindGroup)
   }
 
-  /** Bind group for the scene storage buffer (created once — fixed size). */
-  createSceneBindGroup(device: GPUDevice, sceneBuffer: GPUBuffer): GPUBindGroup {
+  /** Bind group for the scene buffers (created once — all fixed size). */
+  createSceneBindGroup(
+    device: GPUDevice,
+    prims: GPUBuffer,
+    materials: GPUBuffer,
+    lights: GPUBuffer,
+  ): GPUBindGroup {
     return device.createBindGroup({
       label: 'trace-scene-bg',
       layout: this.sceneLayout,
-      entries: [{ binding: 0, resource: { buffer: sceneBuffer } }],
+      entries: [
+        { binding: 0, resource: { buffer: prims } },
+        { binding: 1, resource: { buffer: materials } },
+        { binding: 2, resource: { buffer: lights } },
+      ],
     })
   }
 

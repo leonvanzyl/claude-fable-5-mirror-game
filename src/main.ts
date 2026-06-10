@@ -70,7 +70,7 @@ async function boot(): Promise<void> {
       dist: camera.distance,
     },
     primCount: renderer.sceneBuffer.primCount,
-    materialCount: 0,
+    materialCount: renderer.sceneBuffer.materialCount,
     beam: { segments: [], hitReceiver: false },
     puzzleState: 'none',
     selectedEntityId: -1,

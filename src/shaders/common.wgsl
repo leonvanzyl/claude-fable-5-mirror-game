@@ -67,6 +67,22 @@ struct Prim {
 
 @group(1) @binding(0) var<storage, read> prims: array<Prim>;
 
+// Material record — 48-byte stride, layout owned by src/gpu/layout.ts:
+//   albedoRoughness = (albedo.rgb, roughness)
+//   emissive        = (emissive.rgb, emissiveStrength)
+//   params          = (metallic, reserved, reserved, reserved)
+struct Material {
+  albedoRoughness: vec4f,
+  emissive: vec4f,
+  params: vec4f,
+}
+
+@group(1) @binding(1) var<storage, read> materials: array<Material>;
+
+// Light list: (count, primIdx0, primIdx1, primIdx2) — lights ARE emissive
+// prims (Feature 06 R2).
+@group(1) @binding(2) var<uniform> lights: vec4u;
+
 // Function-local structs may use vec3f freely — the vec4-only rule applies
 // to buffer-visible layouts, not WGSL locals.
 struct Ray {
@@ -507,12 +523,19 @@ struct SceneHit {
   primIndex: u32,
 }
 
+const NO_EXCLUDE: u32 = 0xffffffffu;
+
 // Nearest hit over the live primitive list — port of nearestHit(). The
-// running best.t is passed as tMax exactly like the CPU side.
-fn sceneNearestHit(ray: Ray, tMin: f32, tMaxIn: f32) -> SceneHit {
+// running best.t is passed as tMax exactly like the CPU side. excludeIdx
+// lets shadow rays skip the light primitive itself (render-only logic, not
+// part of the §5.4 paired kernel).
+fn sceneNearestHitEx(ray: Ray, tMin: f32, tMaxIn: f32, excludeIdx: u32) -> SceneHit {
   var best = SceneHit(false, tMaxIn, vec3f(0.0), 0u);
   let n = frame.info.x;
   for (var i = 0u; i < n; i++) {
+    if (i == excludeIdx) {
+      continue;
+    }
     var localMax = tMaxIn;
     if (best.hit) {
       localMax = best.t;
@@ -523,4 +546,21 @@ fn sceneNearestHit(ray: Ray, tMin: f32, tMaxIn: f32) -> SceneHit {
     }
   }
   return best;
+}
+
+fn sceneNearestHit(ray: Ray, tMin: f32, tMaxIn: f32) -> SceneHit {
+  return sceneNearestHitEx(ray, tMin, tMaxIn, NO_EXCLUDE);
+}
+
+// Representative center point of a primitive (deterministic light sampling,
+// F06; jittered area sampling arrives with accumulation in F07).
+fn primCenter(i: u32) -> vec3f {
+  let p = prims[i];
+  let kind = p.info.x;
+  if (kind == KIND_BOX || kind == KIND_CAPSULE) {
+    return 0.5 * (p.data0.xyz + p.data1.xyz);
+  }
+  // sphere / quad / disc store their center in data0.xyz. Planes are not
+  // valid lights.
+  return p.data0.xyz;
 }

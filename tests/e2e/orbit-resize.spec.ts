@@ -46,8 +46,14 @@ test('f05 orbit, zoom & resize: camera responds, resize stays clean', async ({ p
   expect(dump2.camera.dist, 'wheel zooms in').toBeLessThan(dump1.camera.dist)
 
   // Resize: debounced single-owner path reallocates targets; no errors.
+  // Poll for the new internal resolution instead of trusting wall-clock
+  // margins (robust against CI slowness).
   await page.setViewportSize({ width: 900, height: 600 })
-  await page.waitForTimeout(400) // > debounce + a few frames
+  await page.waitForFunction(
+    (expected) => window.__mirrorforge.dump!().resolution[0] === expected,
+    Math.round(900 * 0.75),
+    { timeout: 10_000 },
+  )
   const dump3 = await page.evaluate(() => window.__mirrorforge.dump!())
   expect(dump3.renderScale).toBeCloseTo(0.75, 5)
   expect(dump3.resolution[0]).toBe(Math.round(900 * dump3.renderScale))

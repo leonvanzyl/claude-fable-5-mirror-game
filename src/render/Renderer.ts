@@ -24,8 +24,8 @@ export class Renderer {
   private readonly frameScratch = new ArrayBuffer(FRAME_UNIFORM_SIZE)
   private readonly sceneBindGroup: GPUBindGroup
 
-  /** Debug render mode (REQUIREMENTS §5.6); normals until lighting lands. */
-  renderMode = 1
+  /** Render mode (REQUIREMENTS §5.6); 0 = beauty, the default since F06. */
+  renderMode = 0
   private renderScale_ = 0.75 // medium preset default (§9)
   private frameIndex = 0
 
@@ -47,7 +47,12 @@ export class Renderer {
     private readonly scene: Scene,
     public camera: OrbitCamera,
   ) {
-    this.sceneBindGroup = trace.createSceneBindGroup(gpu.device, sceneBuffer.buffer)
+    this.sceneBindGroup = trace.createSceneBindGroup(
+      gpu.device,
+      sceneBuffer.buffer,
+      sceneBuffer.materialBuffer,
+      sceneBuffer.lightsBuffer,
+    )
   }
 
   static async create(
@@ -67,7 +72,8 @@ export class Renderer {
   }
 
   set renderScale(value: number) {
-    const clamped = Math.min(2, Math.max(0.1, value))
+    // Preset range is 0.5–1.0 (§9); allow a little headroom, no more.
+    const clamped = Math.min(1, Math.max(0.25, value))
     if (clamped === this.renderScale_) return
     this.renderScale_ = clamped
     if (this.canvas) this.applySize(this.canvas.width, this.canvas.height)
@@ -151,7 +157,7 @@ export class Renderer {
     const w = this.traceWidth
     const h = this.traceHeight
 
-    // Scene buffer: full rewrite only when sceneVersion changes (§5.1).
+    // Scene buffers: full rewrite only when sceneVersion changes (§5.1).
     this.sceneBuffer.sync({
       version: this.scene.version,
       records: () => {
@@ -162,6 +168,7 @@ export class Renderer {
           flags: e.flags,
         }))
       },
+      materials: () => this.scene.materials,
     })
 
     const state: FrameState = {
@@ -175,6 +182,7 @@ export class Renderer {
     }
     writeFrameUniform(this.frameScratch, state)
     this.gpu.device.queue.writeBuffer(this.trace.frameBuffer, 0, this.frameScratch)
+    this.blit.writeParams(this.gpu.device, this.renderMode)
 
     const encoder = this.gpu.device.createCommandEncoder({ label: 'frame' })
     this.trace.encode(encoder, this.sceneBindGroup, this.traceOutputBindGroup!, w, h)

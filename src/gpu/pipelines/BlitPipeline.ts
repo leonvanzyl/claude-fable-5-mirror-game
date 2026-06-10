@@ -9,6 +9,7 @@ export class BlitPipeline {
   private constructor(
     readonly pipeline: GPURenderPipeline,
     readonly srcLayout: GPUBindGroupLayout,
+    readonly paramsBuffer: GPUBuffer,
   ) {}
 
   static async create(
@@ -29,7 +30,18 @@ export class BlitPipeline {
           visibility: GPUShaderStage.FRAGMENT,
           texture: { sampleType: 'unfilterable-float' },
         },
+        {
+          binding: 1,
+          visibility: GPUShaderStage.FRAGMENT,
+          buffer: { type: 'uniform' },
+        },
       ],
+    })
+
+    const paramsBuffer = device.createBuffer({
+      label: 'blit-params',
+      size: 16,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     })
 
     const pipeline = device.createRenderPipeline({
@@ -54,14 +66,22 @@ export class BlitPipeline {
       throw new Error(msg)
     }
 
-    return new BlitPipeline(pipeline, srcLayout)
+    return new BlitPipeline(pipeline, srcLayout, paramsBuffer)
+  }
+
+  /** Write (renderMode, 0, 0, 0) — beauty mode tonemaps, debug passes raw. */
+  writeParams(device: GPUDevice, renderMode: number): void {
+    device.queue.writeBuffer(this.paramsBuffer, 0, new Float32Array([renderMode, 0, 0, 0]))
   }
 
   createSrcBindGroup(device: GPUDevice, view: GPUTextureView): GPUBindGroup {
     return device.createBindGroup({
       label: 'blit-src-bg',
       layout: this.srcLayout,
-      entries: [{ binding: 0, resource: view }],
+      entries: [
+        { binding: 0, resource: view },
+        { binding: 1, resource: { buffer: this.paramsBuffer } },
+      ],
     })
   }
 

@@ -6,6 +6,7 @@
  */
 import type { Vec3 } from '../math/vec3'
 import type { Primitive } from '../core/intersect'
+import type { Material } from '../scene/Material'
 
 // --- Frame/camera uniform (group 0, binding 0) ------------------------------
 // struct Frame {            // offset (bytes)
@@ -103,6 +104,46 @@ export const KIND_BOX = 2
 export const KIND_QUAD = 3
 export const KIND_DISC = 4
 export const KIND_CAPSULE = 5
+
+// --- Material record (group 1, binding 1: array<Material>) ------------------
+// struct Material {         // offset (bytes)
+//   albedoRoughness: vec4f, //   0  (albedo.rgb, roughness)
+//   emissive: vec4f,        //  16  (emissive.rgb, emissiveStrength)
+//   params: vec4f,          //  32  (metallic, reserved, reserved, reserved)
+// }                         // stride 48
+export const MATERIAL_STRIDE_BYTES = 48
+export const MATERIAL_STRIDE_WORDS = MATERIAL_STRIDE_BYTES / 4
+export const MATERIAL_BUDGET = 32
+export const MATERIAL_BUFFER_SIZE = MATERIAL_BUDGET * MATERIAL_STRIDE_BYTES
+
+export function writeMaterialRecord(out: ArrayBuffer, slot: number, mat: Material): void {
+  const base = slot * MATERIAL_STRIDE_WORDS
+  const f32 = new Float32Array(out)
+  for (let i = 0; i < MATERIAL_STRIDE_WORDS; i++) f32[base + i] = 0
+  f32[base] = mat.albedo.x
+  f32[base + 1] = mat.albedo.y
+  f32[base + 2] = mat.albedo.z
+  f32[base + 3] = mat.roughness
+  f32[base + 4] = mat.emissive.x
+  f32[base + 5] = mat.emissive.y
+  f32[base + 6] = mat.emissive.z
+  f32[base + 7] = mat.emissiveStrength
+  f32[base + 8] = mat.metallic
+}
+
+// --- Light list (group 1, binding 2: vec4u uniform) --------------------------
+// (count, primIdx0, primIdx1, primIdx2) — lights ARE emissive prims (§ F06 R2).
+export const LIGHTS_UNIFORM_SIZE = 16
+export const MAX_LIGHTS = 3
+
+export function writeLightsUniform(out: ArrayBuffer, lightPrimIndices: number[]): void {
+  const u32 = new Uint32Array(out, 0, 4)
+  const count = Math.min(lightPrimIndices.length, MAX_LIGHTS)
+  u32[0] = count
+  for (let i = 0; i < MAX_LIGHTS; i++) {
+    u32[i + 1] = i < count ? lightPrimIndices[i]! : 0
+  }
+}
 
 export interface PrimRecordInput {
   prim: Primitive

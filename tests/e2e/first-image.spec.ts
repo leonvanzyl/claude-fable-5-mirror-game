@@ -9,12 +9,33 @@ import { collectPageErrors, hookSnapshot, samplePixels, waitForReadyOrError } fr
 // CPU replica of the live scene — built from the SAME modules the app uses
 // (no drift-prone duplication).
 const SCENE: Primitive[] = buildDevChamber().primitives()
-const SKY_HORIZON = vec3(0.92, 0.88, 0.82)
-const SKY_ZENITH = vec3(0.25, 0.45, 0.85)
+// Mirrors the sky constants in src/shaders/trace.wgsl (F06 dim interior sky).
+const SKY_HORIZON = vec3(0.2, 0.19, 0.18)
+const SKY_ZENITH = vec3(0.05, 0.09, 0.17)
+
+// The GPU traces at renderScale × canvas resolution and the blit
+// nearest-upscales: canvas pixel (cx,cy) displays trace texel
+// floor((c + 0.5) · traceDim / canvasDim). The CPU probes must trace the
+// EXACT texel ray the GPU shot — correct by design, not by tolerance
+// (F05 review finding).
+let traceDims = { w: 0, h: 0 }
+
+function canvasToTexel(cx: number, cy: number, w: number, h: number): { x: number; y: number } {
+  return {
+    x: Math.min(traceDims.w - 1, Math.floor(((cx + 0.5) * traceDims.w) / w)),
+    y: Math.min(traceDims.h - 1, Math.floor(((cy + 0.5) * traceDims.h) / h)),
+  }
+}
 
 function cpuTrace(px: number, py: number, w: number, h: number) {
-  const cam = basisFromLookAt(DEV_CAMERA.position, DEV_CAMERA.target, DEV_CAMERA.fovY, w / h)
-  const ray = primaryRay(cam, px, py, w, h)
+  const cam = basisFromLookAt(
+    DEV_CAMERA.position,
+    DEV_CAMERA.target,
+    DEV_CAMERA.fovY,
+    traceDims.w / traceDims.h,
+  )
+  const t = canvasToTexel(px, py, w, h)
+  const ray = primaryRay(cam, t.x, t.y, traceDims.w, traceDims.h)
   return { ray, hit: nearestHit(ray, SCENE) }
 }
 
@@ -77,6 +98,15 @@ test('f03/f04 image: GPU pixels match the CPU trace; y-orientation correct', asy
   const s0 = await hookSnapshot(page)
   expect(s0.errors, `boot reported errors: ${s0.errors.join(' | ')}`).toEqual([])
   expect(s0.ready).toBe(true)
+
+  // This spec validates the normals view explicitly (the default render
+  // mode becomes beauty once lighting lands).
+  await page.evaluate(() => window.__mirrorforge.setRenderMode!(1))
+
+  // Trace-target dims for the texel-exact CPU probes.
+  const dump = await page.evaluate(() => window.__mirrorforge.dump!())
+  traceDims = { w: dump.resolution[0], h: dump.resolution[1] }
+  expect(traceDims.w).toBeGreaterThan(0)
 
   await page.waitForTimeout(300)
   mkdirSync('artifacts', { recursive: true })
