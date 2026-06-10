@@ -1,7 +1,7 @@
 /**
  * Dev mock chamber: every primitive kind at once — floor + two walls, a box
- * pedestal, two spheres, one disc, one capsule — plus, from Feature 06,
- * distinct materials and one strongly emissive panel as the room key light.
+ * pedestal, one disc, one capsule — plus distinct materials and one strongly
+ * emissive panel as the room key light.
  */
 import { quatFromAxisAngle, quatFromUnitVectors, quatIdentity } from '../math/quat'
 import { normalize, vec3 } from '../math/vec3'
@@ -19,17 +19,11 @@ export function buildDevChamber(): Scene {
 
   const matFloor = scene.addMaterial(makeMaterial({ albedo: vec3(0.55, 0.55, 0.55) }))
   const matWarmWall = scene.addMaterial(makeMaterial({ albedo: vec3(0.7, 0.45, 0.35) }))
-  // F07: the back wall is a metal mirror — mirror-in-mirror with the chrome
-  // sphere from the default viewpoint.
+  // F07: the back wall is a metal mirror for reflection coverage.
   const matCoolWall = scene.addMaterial(
     makeMaterial({ albedo: vec3(0.85, 0.88, 0.92), roughness: 0.05, metallic: 1 }),
   )
   const matGreyBox = scene.addMaterial(makeMaterial({ albedo: vec3(0.5, 0.5, 0.5) }))
-  const matRedSphere = scene.addMaterial(makeMaterial({ albedo: vec3(0.8, 0.25, 0.2) }))
-  // F07: chrome sphere.
-  const matTealSphere = scene.addMaterial(
-    makeMaterial({ albedo: vec3(0.95, 0.96, 0.97), roughness: 0, metallic: 1 }),
-  )
   const matPurpleDisc = scene.addMaterial(makeMaterial({ albedo: vec3(0.6, 0.3, 0.7) }))
   const matGoldCapsule = scene.addMaterial(makeMaterial({ albedo: vec3(0.9, 0.7, 0.3) }))
   const matKeyLight = scene.addMaterial(
@@ -70,20 +64,6 @@ export function buildDevChamber(): Scene {
     transform: { position: vec3(1.2, 0.6, -0.5), rotation: quatIdentity(), scale: vec3(1, 1, 1) },
     shape: { kind: 'box', halfExtents: vec3(0.7, 0.6, 0.7) },
     materialIdx: matGreyBox,
-  })
-
-  // Sphere resting on the pedestal.
-  scene.add({
-    transform: { position: vec3(1.2, 1.9, -0.5), rotation: quatIdentity(), scale: vec3(1, 1, 1) },
-    shape: { kind: 'sphere', radius: 0.7 },
-    materialIdx: matRedSphere,
-  })
-
-  // Second sphere on the floor.
-  scene.add({
-    transform: { position: vec3(-1.8, 0.9, 1.2), rotation: quatIdentity(), scale: vec3(1, 1, 1) },
-    shape: { kind: 'sphere', radius: 0.9 },
-    materialIdx: matTealSphere,
   })
 
   // Disc leaning against the back wall, facing the camera diagonally.

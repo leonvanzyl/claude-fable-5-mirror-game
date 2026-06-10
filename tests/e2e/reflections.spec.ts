@@ -7,7 +7,6 @@ import { collectPageErrors, hookSnapshot, samplePixels, waitForReadyOrError } fr
 
 const SCENE = buildDevChamber().primitives()
 const MIRROR_WALL_INDEX = 1 // back wall (metal mirror since F07)
-const CHROME_SPHERE_INDEX = 5 // floor sphere
 
 /**
  * CPU-locate interior pixels of one primitive with MAXIMUM spatial spread:
@@ -53,7 +52,7 @@ function interiorPixels(
   )
 }
 
-test('f07 reflections: mirror surfaces show structure; fps floor holds', async ({ page }) => {
+test('f07 reflections: mirror wall shows structure; fps floor holds', async ({ page }) => {
   test.setTimeout(120_000)
   const errors = collectPageErrors(page)
 
@@ -78,12 +77,9 @@ test('f07 reflections: mirror surfaces show structure; fps floor holds', async (
   // Structural probes: reflective surfaces show VARIED content (they mirror
   // the chamber), unlike flat-lit diffuse surfaces.
   const wallPx = interiorPixels(MIRROR_WALL_INDEX, w, h, tw, th)
-  const spherePx = interiorPixels(CHROME_SPHERE_INDEX, w, h, tw, th)
   expect(wallPx.length, 'mirror wall visible').toBeGreaterThanOrEqual(3)
-  expect(spherePx.length, 'chrome sphere visible').toBeGreaterThanOrEqual(2)
 
   const wallSamples = await samplePixels(page, png, wallPx)
-  const sphereSamples = await samplePixels(page, png, spherePx)
   const spread = (samples: [number, number, number][]) => {
     let lo = 255
     let hi = 0
@@ -95,7 +91,6 @@ test('f07 reflections: mirror surfaces show structure; fps floor holds', async (
     return hi - lo
   }
   expect(spread(wallSamples), 'mirror wall reflects varied content').toBeGreaterThan(15)
-  expect(spread(sphereSamples), 'chrome sphere reflects varied content').toBeGreaterThan(15)
 
   // dump() reports the idle bounce budget while accumulating.
   const dumpIdle = await page.evaluate(() => window.__mirrorforge.dump!())

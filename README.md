@@ -112,10 +112,10 @@ compile) are funneled there with file:line-translated messages.
 |---|---|
 | `f01-boot.png` | WebGPU boots — hue-cycle clear |
 | `f03-first-image.png` | first traced image (normals view) |
-| `f04-all-primitives.png` | all six analytic primitives |
+| `f04-all-primitives.png` | dev chamber analytic primitives |
 | `f05-orbit.png` | orbit camera (post-drag viewpoint) |
 | `f06-lit-chamber.png` | materials, shadows, emissive key light |
-| `f07-reflections.png` | mirror wall + chrome sphere, mirror-in-mirror |
+| `f07-reflections.png` | mirror wall reflections |
 | `f08-beam.png` | the beam, glowing, visible inside reflections |
 | `f09-playing.png` / `f09-won.png` | the playable puzzle and the win |
 | `f10-final-*.png` | finished demo gallery |

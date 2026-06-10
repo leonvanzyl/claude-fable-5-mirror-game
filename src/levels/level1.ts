@@ -3,8 +3,8 @@
  *
  * Floor + 3 walls (back wall mirror-finish), emitter on the left wall,
  * receiver disc on the right wall behind a blocking pillar, two rotatable
- * mirror panels on pedestals + one fixed decorative mirror, decorative
- * metallic spheres/capsule. Solution needs 2 bounces (M1 → M2 → receiver);
+ * mirror panels on pedestals + one fixed decorative mirror, and a decorative
+ * metallic capsule. Solution needs 2 bounces (M1 → M2 → receiver);
  * initial mirror angles stage a visible miss.
  */
 import { quatFromAxisAngle, quatFromUnitVectors, quatIdentity } from '../math/quat'
@@ -64,14 +64,8 @@ export function buildLevel1(): LevelData {
   )
   const matReceiver = scene.addMaterial(makeMaterial({ albedo: vec3(0.05, 0.06, 0.07) }))
   const matRing = scene.addMaterial(makeMaterial({ albedo: vec3(0.02, 0.02, 0.025) }))
-  const matChrome = scene.addMaterial(
-    makeMaterial({ albedo: vec3(0.95, 0.95, 0.96), roughness: 0, metallic: 1 }),
-  )
   const matGold = scene.addMaterial(
     makeMaterial({ albedo: vec3(1.0, 0.75, 0.35), roughness: 0.08, metallic: 1 }),
-  )
-  const matTealMetal = scene.addMaterial(
-    makeMaterial({ albedo: vec3(0.4, 0.75, 0.7), roughness: 0.1, metallic: 1 }),
   )
   const matKeyLight = scene.addMaterial(
     makeMaterial({ albedo: vec3(0.1, 0.1, 0.1), emissive: vec3(1, 0.96, 0.9), emissiveStrength: 45 }),
@@ -208,19 +202,9 @@ export function buildLevel1(): LevelData {
 
   // --- Decor ---------------------------------------------------------------------
   scene.add({
-    transform: { position: vec3(1.5, 0.7, 2.2), rotation: quatIdentity(), scale: vec3(1, 1, 1) },
-    shape: { kind: 'sphere', radius: 0.7 },
-    materialIdx: matChrome,
-  })
-  scene.add({
     transform: { position: vec3(-2.5, 0.9, -3.8), rotation: quatIdentity(), scale: vec3(1, 1, 1) },
     shape: { kind: 'capsule', halfHeight: 0.55, radius: 0.35 },
     materialIdx: matGold,
-  })
-  scene.add({
-    transform: { position: vec3(4.8, 0.45, 1.2), rotation: quatIdentity(), scale: vec3(1, 1, 1) },
-    shape: { kind: 'sphere', radius: 0.45 },
-    materialIdx: matTealMetal,
   })
 
   // Ceiling key light aimed at the room center.
