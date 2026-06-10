@@ -9,16 +9,16 @@ A Vite + TypeScript project that acquires a WebGPU device with every error path 
 
 ## Requirements
 
-- [ ] R1. Vite + TS project with **dev deps only**: `typescript`, `vite`, `vitest`, `@playwright/test`, `@webgpu/types`. Zero runtime dependencies.
-- [ ] R2. `GpuContext` acquires adapter → device → configures canvas context with `navigator.gpu.getPreferredCanvasFormat()`. Handles: no `navigator.gpu`, `requestAdapter()` null, **adapter OK but `requestDevice()` rejects**, `device.lost`, `uncapturederror`.
-- [ ] R3. Unsupported/failed boot renders a styled full-screen message **including the concrete reason**, and pushes the reason to `__mirrorforge.errors` (failures must be diagnosable from a test, never a silent blank canvas).
-- [ ] R4. RAF render loop clears the canvas with a slowly hue-cycling color — deliberately animated and never black, so "black = broken" stays unambiguous for the whole project.
-- [ ] R5. `window.__mirrorforge` v1: `ready`, `frameCount`, `fps`, `frameMs`, `errors[]` (full contract: REQUIREMENTS §5.7).
-- [ ] R6. GPU error funnel per REQUIREMENTS §5.8 (the `createShaderModuleChecked` helper can land with the first real shader in Feature 03, but `uncapturederror` + `device.lost` wiring lands now).
-- [ ] R7. Playwright configured; **headless ladder walked until a smoke test passes; winning rung documented and frozen** in `playwright.config.ts` comments.
-- [ ] R8. npm scripts: `dev`, `build`, `preview`, `test`, `e2e`, `verify` (REQUIREMENTS §5.9).
-- [ ] R9. Repo-root `CLAUDE.md` created from REQUIREMENTS §12 build rules + folder map.
-- [ ] R10. Vite HMR safety: re-executing `main.ts` must not spawn a second RAF loop (`import.meta.hot.dispose` cancels it, or mark entry for full reload).
+- [x] R1. Vite + TS project with **dev deps only**: `typescript`, `vite`, `vitest`, `@playwright/test`, `@webgpu/types`. Zero runtime dependencies.
+- [x] R2. `GpuContext` acquires adapter → device → configures canvas context with `navigator.gpu.getPreferredCanvasFormat()`. Handles: no `navigator.gpu`, `requestAdapter()` null, **adapter OK but `requestDevice()` rejects**, `device.lost`, `uncapturederror`.
+- [x] R3. Unsupported/failed boot renders a styled full-screen message **including the concrete reason**, and pushes the reason to `__mirrorforge.errors` (failures must be diagnosable from a test, never a silent blank canvas).
+- [x] R4. RAF render loop clears the canvas with a slowly hue-cycling color — deliberately animated and never black, so "black = broken" stays unambiguous for the whole project.
+- [x] R5. `window.__mirrorforge` v1: `ready`, `frameCount`, `fps`, `frameMs`, `errors[]` (full contract: REQUIREMENTS §5.7).
+- [x] R6. GPU error funnel per REQUIREMENTS §5.8 (the `createShaderModuleChecked` helper can land with the first real shader in Feature 03, but `uncapturederror` + `device.lost` wiring lands now).
+- [x] R7. Playwright configured; **headless ladder walked until a smoke test passes; winning rung documented and frozen** in `playwright.config.ts` comments.
+- [x] R8. npm scripts: `dev`, `build`, `preview`, `test`, `e2e`, `verify` (REQUIREMENTS §5.9).
+- [x] R9. Repo-root `CLAUDE.md` created from REQUIREMENTS §12 build rules + folder map.
+- [x] R10. Vite HMR safety: re-executing `main.ts` must not spawn a second RAF loop (`import.meta.hot.dispose` cancels it, or mark entry for full reload).
 
 ## Technical implementation
 
@@ -43,8 +43,8 @@ A full-window canvas smoothly cycling through hues (teal → purple → …). No
 
 ## Acceptance criteria
 
-- [ ] `npm run verify` green (typecheck + sanity unit test + smoke e2e).
-- [ ] `artifacts/f01-boot.png` exists; center pixel non-black; agent has visually confirmed the hue-cycle frame looks correct.
-- [ ] Killing WebGPU (e.g. `--disable-features` flag or override) produces the reason screen and a failing-with-reason smoke run, not a timeout.
-- [ ] Playwright ladder outcome documented in `playwright.config.ts`; config frozen.
-- [ ] `CLAUDE.md` exists at repo root with the §12 rules.
+- [x] `npm run verify` green (typecheck + sanity unit test + smoke e2e).
+- [x] `artifacts/f01-boot.png` exists; center pixel non-black; agent has visually confirmed the hue-cycle frame looks correct.
+- [x] Killing WebGPU (e.g. `--disable-features` flag or override) produces the reason screen and a failing-with-reason smoke run, not a timeout.
+- [x] Playwright ladder outcome documented in `playwright.config.ts`; config frozen.
+- [x] `CLAUDE.md` exists at repo root with the §12 rules.
