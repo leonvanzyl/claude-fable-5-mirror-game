@@ -2,15 +2,33 @@
  * window.__mirrorforge — the verification spine (REQUIREMENTS §5.7).
  *
  * Created BEFORE async boot starts so e2e tests can poll it even when boot
- * fails. Fields appear progressively; v1 (Feature 01) carries:
- * ready, frameCount, fps, frameMs, errors[].
+ * fails. Names/shapes are fixed by the contract; fields appear progressively:
+ *   v1 (F01): ready, frameCount, fps, frameMs, errors, accumFrames
+ *   v2 (F04): dump(), setRenderMode(), runParityCheck()
  */
+export interface MirrorForgeDump {
+  camera: { azimuth: number; elevation: number; dist: number }
+  primCount: number
+  materialCount: number
+  beam: { segments: [number, number, number][][]; hitReceiver: boolean }
+  puzzleState: string
+  selectedEntityId: number
+  renderScale: number
+  bounces: number
+  resolution: [number, number]
+}
+
 export interface MirrorForgeHook {
   ready: boolean
   frameCount: number
   fps: number
   frameMs: number
+  accumFrames: number
   errors: string[]
+  // v2 (Feature 04) — assigned during boot once the renderer exists.
+  dump?: () => MirrorForgeDump
+  setRenderMode?: (n: number) => void
+  runParityCheck?: () => Promise<{ agreeRatio: number; maxTErr: number }>
 }
 
 declare global {
@@ -25,6 +43,7 @@ export function createHook(): MirrorForgeHook {
     frameCount: 0,
     fps: 0,
     frameMs: 0,
+    accumFrames: 0,
     errors: [],
   }
   window.__mirrorforge = hook

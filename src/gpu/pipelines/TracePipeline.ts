@@ -20,7 +20,6 @@ export class TracePipeline {
     readonly outputLayout: GPUBindGroupLayout,
     readonly frameBuffer: GPUBuffer,
     readonly frameBindGroup: GPUBindGroup,
-    readonly sceneBindGroup: GPUBindGroup,
   ) {}
 
   static async create(device: GPUDevice, errors: string[]): Promise<TracePipeline> {
@@ -42,11 +41,15 @@ export class TracePipeline {
         },
       ],
     })
-    // Group 1 is reserved for the scene (Feature 04) — empty placeholder
-    // keeps the group indices locked per §5.5.
     const sceneLayout = device.createBindGroupLayout({
       label: 'trace-scene-bgl',
-      entries: [],
+      entries: [
+        {
+          binding: 0,
+          visibility: GPUShaderStage.COMPUTE,
+          buffer: { type: 'read-only-storage' },
+        },
+      ],
     })
     const outputLayout = device.createBindGroupLayout({
       label: 'trace-output-bgl',
@@ -78,11 +81,6 @@ export class TracePipeline {
       layout: frameLayout,
       entries: [{ binding: 0, resource: { buffer: frameBuffer } }],
     })
-    const sceneBindGroup = device.createBindGroup({
-      label: 'trace-scene-bg',
-      layout: sceneLayout,
-      entries: [],
-    })
 
     const validationError = await device.popErrorScope()
     if (validationError) {
@@ -91,15 +89,16 @@ export class TracePipeline {
       throw new Error(msg)
     }
 
-    return new TracePipeline(
-      pipeline,
-      frameLayout,
-      sceneLayout,
-      outputLayout,
-      frameBuffer,
-      frameBindGroup,
-      sceneBindGroup,
-    )
+    return new TracePipeline(pipeline, frameLayout, sceneLayout, outputLayout, frameBuffer, frameBindGroup)
+  }
+
+  /** Bind group for the scene storage buffer (created once — fixed size). */
+  createSceneBindGroup(device: GPUDevice, sceneBuffer: GPUBuffer): GPUBindGroup {
+    return device.createBindGroup({
+      label: 'trace-scene-bg',
+      layout: this.sceneLayout,
+      entries: [{ binding: 0, resource: { buffer: sceneBuffer } }],
+    })
   }
 
   /** Bind group for a (re)created output texture — rebuilt on resize. */
@@ -113,6 +112,7 @@ export class TracePipeline {
 
   encode(
     encoder: GPUCommandEncoder,
+    sceneBindGroup: GPUBindGroup,
     outputBindGroup: GPUBindGroup,
     width: number,
     height: number,
@@ -120,7 +120,7 @@ export class TracePipeline {
     const pass = encoder.beginComputePass({ label: 'trace-pass' })
     pass.setPipeline(this.pipeline)
     pass.setBindGroup(0, this.frameBindGroup)
-    pass.setBindGroup(1, this.sceneBindGroup)
+    pass.setBindGroup(1, sceneBindGroup)
     pass.setBindGroup(2, outputBindGroup)
     pass.dispatchWorkgroups(
       Math.ceil(width / WORKGROUP_SIZE),

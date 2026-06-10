@@ -2,11 +2,14 @@
  * Boot, wiring, and RAF loop ownership.
  *
  * The hook is created BEFORE async boot so failure modes are observable from
- * tests. Feature 03: the F01 hue-cycle clear is replaced by the real
- * compute-trace → blit pipeline (hardcoded scene, normals-as-RGB).
+ * tests. Feature 04: scene comes from the TS Scene registry through the
+ * SceneBuffer; hook v2 adds dump()/setRenderMode()/runParityCheck().
  */
-import { createHook, FrameTimer } from './debug/hook'
+import { createHook, FrameTimer, type MirrorForgeDump } from './debug/hook'
+import { ParityHarness } from './debug/parity'
 import { GpuContext } from './gpu/GpuContext'
+import { buildDevChamber, DEV_CAMERA } from './levels/devChamber'
+import { length, sub } from './math/vec3'
 import { Renderer } from './render/Renderer'
 import { showUnsupportedScreen } from './ui/UnsupportedScreen'
 
@@ -24,14 +27,42 @@ async function boot(): Promise<void> {
 
   let gpu: GpuContext
   let renderer: Renderer
+  let parity: ParityHarness
+  const scene = buildDevChamber()
   try {
     gpu = await GpuContext.init(canvas, hook.errors)
-    renderer = await Renderer.create(gpu, hook.errors)
+    renderer = await Renderer.create(gpu, scene, DEV_CAMERA, hook.errors)
+    parity = await ParityHarness.create(gpu.device, hook.errors)
   } catch (e) {
     const reason = e instanceof Error ? e.message : String(e)
     hook.errors.push(reason)
     showUnsupportedScreen(reason)
     return
+  }
+
+  // Hook v2 (REQUIREMENTS §5.7).
+  hook.setRenderMode = (n: number) => {
+    renderer.renderMode = n
+  }
+  hook.runParityCheck = () => parity.run()
+  hook.dump = (): MirrorForgeDump => {
+    const offset = sub(renderer.camera.position, renderer.camera.target)
+    const dist = length(offset)
+    return {
+      camera: {
+        azimuth: Math.atan2(offset.x, offset.z),
+        elevation: Math.asin(offset.y / dist),
+        dist,
+      },
+      primCount: renderer.sceneBuffer.primCount,
+      materialCount: 0,
+      beam: { segments: [], hitReceiver: false },
+      puzzleState: 'none',
+      selectedEntityId: -1,
+      renderScale: 1,
+      bounces: 0,
+      resolution: renderer.resolution,
+    }
   }
 
   const resize = (): void => {

@@ -22,7 +22,11 @@ export function composeShader(label: string, parts: ShaderPart[]): ComposedShade
   let line = 1
   const mapped: ComposedShader['parts'] = []
   for (const part of parts) {
-    const lineCount = part.code.split('\n').length
+    // Count composed lines this part occupies. A trailing newline does NOT
+    // add a line (split('\n').length would over-count by one and shift every
+    // later part's diagnostics — F03 review finding).
+    const newlines = (part.code.match(/\n/g) ?? []).length
+    const lineCount = part.code.endsWith('\n') ? newlines : newlines + 1
     mapped.push({ name: part.name, startLine: line, lineCount })
     code += part.code
     if (!code.endsWith('\n')) code += '\n'

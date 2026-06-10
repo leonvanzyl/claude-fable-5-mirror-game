@@ -9,12 +9,12 @@ Primitives move from hardcoded WGSL into a storage buffer serialized from the TS
 
 ## Requirements
 
-- [ ] R1. `Scene` / `Entity` / `Transform`: entities = `id` + transform (position, quaternion, scale-where-meaningful) + shape descriptor + materialIdx + flags bitfield (REQUIREMENTS §5.2 — all flags reserved now, even unused ones).
-- [ ] R2. `src/gpu/layout.ts`: every byte offset/stride constant for the primitive record — `1 × vec4<u32>` meta (kind, materialIdx, flags, pad) + `4 × vec4<f32>` data = **80-byte stride**. **No `vec3`, no bare scalars** in the WGSL struct (REQUIREMENTS §5.1). Constants mirrored as comments in `common.wgsl`.
-- [ ] R3. `SceneBuffer`: serializes the Scene into a storage buffer using *only* `layout.ts` constants; full rewrite only when `sceneVersion` changes; `primCount` uniform kept exact (robust-buffer-access clamps OOB silently — an inflated count hides bugs).
-- [ ] R4. `trace.wgsl` loops over the buffer for all six primitive kinds (port each from `core/intersect.ts` function-for-function); orientation as quaternion, ray transformed to object-local space for box/quad/disc.
-- [ ] R5. Debug render-mode uniform (REQUIREMENTS §5.6): modes 1 (normals), 2 (primId-as-color), 3 (hit-t grayscale) implemented; `__mirrorforge.setRenderMode(n)` wired.
-- [ ] R6. Parity harness (`src/debug/parity.ts` + `__mirrorforge.runParityCheck()`): a debug dispatch renders `(primId, t)` per pixel at 64×64 into a **storage buffer** (buffers dodge the 256-byte `bytesPerRow` texture-readback alignment rules) → copy to a `MAP_READ` staging buffer → `mapAsync` → compare against the CPU tracer over identical camera rays on a `fixtures.ts` scene. Dev-mode only; production frames never stall.
+- [x] R1. `Scene` / `Entity` / `Transform`: entities = `id` + transform (position, quaternion, scale-where-meaningful) + shape descriptor + materialIdx + flags bitfield (REQUIREMENTS §5.2 — all flags reserved now, even unused ones).
+- [x] R2. `src/gpu/layout.ts`: every byte offset/stride constant for the primitive record — `1 × vec4<u32>` meta (kind, materialIdx, flags, pad) + `4 × vec4<f32>` data = **80-byte stride**. **No `vec3`, no bare scalars** in the WGSL struct (REQUIREMENTS §5.1). Constants mirrored as comments in `common.wgsl`.
+- [x] R3. `SceneBuffer`: serializes the Scene into a storage buffer using *only* `layout.ts` constants; full rewrite only when `sceneVersion` changes; `primCount` uniform kept exact (robust-buffer-access clamps OOB silently — an inflated count hides bugs).
+- [x] R4. `trace.wgsl` loops over the buffer for all six primitive kinds (port each from `core/intersect.ts` function-for-function); orientation as quaternion, ray transformed to object-local space for box/quad/disc.
+- [x] R5. Debug render-mode uniform (REQUIREMENTS §5.6): modes 1 (normals), 2 (primId-as-color), 3 (hit-t grayscale) implemented; `__mirrorforge.setRenderMode(n)` wired.
+- [x] R6. Parity harness (`src/debug/parity.ts` + `__mirrorforge.runParityCheck()`): a debug dispatch renders `(primId, t)` per pixel at 64×64 into a **storage buffer** (buffers dodge the 256-byte `bytesPerRow` texture-readback alignment rules) → copy to a `MAP_READ` staging buffer → `mapAsync` → compare against the CPU tracer over identical camera rays on a `fixtures.ts` scene. Dev-mode only; production frames never stall.
 
 ## Technical implementation
 
@@ -33,8 +33,8 @@ A mock chamber in normals view: floor + two walls, a box pedestal, two spheres, 
 
 ## Acceptance criteria
 
-- [ ] Layout byte-golden unit test passes (hand-written expected bytes).
-- [ ] `runParityCheck()` ⇒ `agreeRatio ≥ 0.99`, `maxTErr ≤ 1e-3` relative, asserted in `parity.spec.ts` — **this spec remains in the suite permanently** (pairing rule, REQUIREMENTS §5.4).
-- [ ] All six primitive kinds visible and identifiable in `artifacts/f04-all-primitives.png`; render modes 1/2/3 switchable via hook (probe: primId mode yields flat per-object colors).
-- [ ] `__mirrorforge.dump()` reports correct `primCount`.
-- [ ] `npm run verify` green.
+- [x] Layout byte-golden unit test passes (hand-written expected bytes).
+- [x] `runParityCheck()` ⇒ `agreeRatio ≥ 0.99`, `maxTErr ≤ 1e-3` relative, asserted in `parity.spec.ts` — **this spec remains in the suite permanently** (pairing rule, REQUIREMENTS §5.4).
+- [x] All six primitive kinds visible and identifiable in `artifacts/f04-all-primitives.png`; render modes 1/2/3 switchable via hook (probe: primId mode yields flat per-object colors).
+- [x] `__mirrorforge.dump()` reports correct `primCount`.
+- [x] `npm run verify` green.
