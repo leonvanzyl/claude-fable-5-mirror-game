@@ -1,14 +1,21 @@
-// trace.wgsl — compute entry. Feature 06: materials, Lambert direct lighting
-// with shadow rays toward emissive prims, ambient floor, render modes 0-5.
+// trace.wgsl — compute entry. Feature 07: iterative bounce loop with
+// energy-conserving throughput + Schlick Fresnel, and progressive
+// accumulation into a storage BUFFER (read_write storage textures are
+// forbidden for rgba16float in core WebGPU — REQUIREMENTS §3).
 //
-// Output is a WRITE-ONLY rgba16float storage texture holding LINEAR HDR;
-// tonemap + gamma live in the blit pass (REQUIREMENTS §3).
+// Quality split (§9): moving = 1 spp / few bounces / frozen RNG;
+// idle = jittered AA + area-light sampling, more bounces, running mean.
 
 @group(2) @binding(0) var outTex: texture_storage_2d<rgba16float, write>;
+@group(2) @binding(1) var<storage, read_write> accum: array<vec4f>;
 
 const PI: f32 = 3.14159265358979;
 // Small constant ambient floor (REQUIREMENTS §6 lighting model).
 const AMBIENT: f32 = 0.03;
+// Mirror chain continues while roughness is below this.
+const MIRROR_ROUGHNESS_MAX: f32 = 0.2;
+// Early-out when reflection throughput drops below this.
+const MIN_THROUGHPUT: f32 = 0.02;
 
 const SKY_HORIZON = vec3f(0.20, 0.19, 0.18);
 const SKY_ZENITH = vec3f(0.05, 0.09, 0.17);
@@ -40,19 +47,29 @@ fn lightIndexAt(i: u32) -> u32 {
   return lights.w;
 }
 
+fn maxComponent(v: vec3f) -> f32 {
+  return max(v.x, max(v.y, v.z));
+}
+
 // Lambert direct lighting: albedo/π · max(0,N·L) · radiance · 1/d² ·
 // visibility, one shadow ray per light from the EPS_OFFSET-shifted origin.
-// Deterministic center-point sampling this feature (jittered area sampling
-// arrives with accumulation in F07).
-fn directLight(p: vec3f, n: vec3f, albedo: vec3f, selfIdx: u32) -> vec3f {
+// While accumulating (jitter == 1) the light position is area-sampled —
+// soft shadows converge over frames.
+fn directLight(p: vec3f, n: vec3f, albedo: vec3f, selfIdx: u32, rng: ptr<function, u32>) -> vec3f {
   var sum = vec3f(0.0);
   let count = lights.x;
+  let jitter = frame.quality.z == 1u;
   for (var li = 0u; li < count; li++) {
     let lightIdx = lightIndexAt(li);
     if (lightIdx == selfIdx) {
       continue;
     }
-    let lc = primCenter(lightIdx);
+    var lc: vec3f;
+    if (jitter) {
+      lc = lightSamplePoint(lightIdx, rngNext(rng), rngNext(rng));
+    } else {
+      lc = primCenter(lightIdx);
+    }
     let toLight = lc - p;
     let d2 = dot(toLight, toLight);
     let d = sqrt(d2);
@@ -75,16 +92,69 @@ fn directLight(p: vec3f, n: vec3f, albedo: vec3f, selfIdx: u32) -> vec3f {
   return sum;
 }
 
-fn shade(ray: Ray, hit: SceneHit) -> vec3f {
-  let mode = frame.info.y;
+// Iterative bounce loop (WGSL has no recursion): deterministic perfect-mirror
+// chain with a throughput accumulator. No surface adds energy except
+// emissives (energy conservation, REQUIREMENTS §6).
+fn renderBeauty(primary: Ray, rng: ptr<function, u32>) -> vec3f {
+  var ray = primary;
+  var radiance = vec3f(0.0);
+  var throughput = vec3f(1.0);
+  let maxBounces = frame.quality.x;
+
+  for (var bounce = 0u; bounce <= maxBounces; bounce++) {
+    let hit = sceneNearestHit(ray, EPS_T, MAX_RAY_DIST);
+    if (!hit.hit) {
+      radiance += throughput * skyColor(ray.dir);
+      break;
+    }
+
+    let prim = prims[hit.primIndex];
+    let mat = materials[prim.info.y];
+    let albedo = mat.albedoRoughness.rgb;
+    let roughness = mat.albedoRoughness.w;
+    let metallic = mat.params.x;
+    let p = ray.origin + hit.t * ray.dir;
+
+    // Emission is added regardless of surface type.
+    radiance += throughput * mat.emissive.rgb * mat.emissive.w;
+
+    let isMirror = roughness < MIRROR_ROUGHNESS_MAX;
+    if (isMirror && bounce < maxBounces) {
+      // Schlick Fresnel: F0 = 0.04 dielectric, F0 = albedo metal.
+      let cosTheta = max(0.0, -dot(ray.dir, hit.normal));
+      let f0 = mix(vec3f(0.04), albedo, metallic);
+      let fresnel = f0 + (vec3f(1.0) - f0) * pow(1.0 - cosTheta, 5.0);
+
+      // The non-reflected share shades diffusely (metals have ~no diffuse).
+      let baseWeight = (1.0 - maxComponent(fresnel)) * (1.0 - metallic);
+      if (baseWeight > 0.0) {
+        let base = AMBIENT * albedo + directLight(p, hit.normal, albedo, hit.primIndex, rng);
+        radiance += throughput * baseWeight * base;
+      }
+
+      throughput *= fresnel;
+      if (maxComponent(throughput) < MIN_THROUGHPUT) {
+        break;
+      }
+      ray = Ray(p + hit.normal * EPS_OFFSET, reflect(ray.dir, hit.normal));
+      continue;
+    }
+
+    // Diffuse surface (or bounce budget exhausted): shade and terminate.
+    let base = AMBIENT * albedo + directLight(p, hit.normal, albedo, hit.primIndex, rng);
+    radiance += throughput * base;
+    break;
+  }
+  return radiance;
+}
+
+fn shadeDebug(ray: Ray, hit: SceneHit, mode: u32, rng: ptr<function, u32>) -> vec3f {
   if (!hit.hit) {
-    // Miss: sky in beauty/normals modes, black in analytic debug modes.
-    if (mode == MODE_BEAUTY || mode == MODE_NORMALS) {
+    if (mode == MODE_NORMALS) {
       return skyColor(ray.dir);
     }
     return vec3f(0.0);
   }
-
   if (mode == MODE_NORMALS) {
     return hit.normal * 0.5 + vec3f(0.5);
   }
@@ -94,27 +164,15 @@ fn shade(ray: Ray, hit: SceneHit) -> vec3f {
   if (mode == MODE_HIT_T) {
     return vec3f(clamp(hit.t / HIT_T_SPAN, 0.0, 1.0));
   }
-
   let prim = prims[hit.primIndex];
   let mat = materials[prim.info.y];
   let albedo = mat.albedoRoughness.rgb;
-
   if (mode == MODE_ALBEDO) {
     return albedo;
   }
-
+  // MODE_DIRECT: the honest view — direct term only, no ambient/emission.
   let p = ray.origin + hit.t * ray.dir;
-  let direct = directLight(p, hit.normal, albedo, hit.primIndex);
-
-  if (mode == MODE_DIRECT) {
-    // The honest view: direct term only, no ambient, no emission. The blit
-    // passes debug modes through untonemapped.
-    return direct;
-  }
-
-  // MODE_BEAUTY: emission + ambient floor + direct.
-  let emission = mat.emissive.rgb * mat.emissive.w;
-  return emission + AMBIENT * albedo + direct;
+  return directLight(p, hit.normal, albedo, hit.primIndex, rng);
 }
 
 @compute @workgroup_size(8, 8)
@@ -124,9 +182,36 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     return;
   }
 
-  let ray = cameraRay(f32(gid.x), f32(gid.y));
-  let hit = sceneNearestHit(ray, EPS_T, MAX_RAY_DIST);
-  let color = shade(ray, hit);
+  let pixelIdx = gid.y * dims.x + gid.x;
+  var rng = rngInit(pixelIdx, frame.info.z);
+
+  // Jittered AA while accumulating; exact pixel centers while moving.
+  var subX = 0.5;
+  var subY = 0.5;
+  if (frame.quality.z == 1u) {
+    subX = rngNext(&rng);
+    subY = rngNext(&rng);
+  }
+  let ray = cameraRaySub(f32(gid.x), f32(gid.y), subX, subY);
+
+  let mode = frame.info.y;
+  var sample: vec3f;
+  if (mode == MODE_BEAUTY) {
+    sample = renderBeauty(ray, &rng);
+  } else {
+    let hit = sceneNearestHit(ray, EPS_T, MAX_RAY_DIST);
+    sample = shadeDebug(ray, hit, mode, &rng);
+  }
+
+  // Progressive running mean: acc = (acc·n + sample)/(n+1). n == 0 simply
+  // overwrites — moving frames and accumulation resets need no buffer clear.
+  let n = frame.quality.y;
+  var color = sample;
+  if (n > 0u) {
+    let prev = accum[pixelIdx].rgb;
+    color = (prev * f32(n) + sample) / (f32(n) + 1.0);
+  }
+  accum[pixelIdx] = vec4f(color, 1.0);
 
   textureStore(outTex, vec2i(gid.xy), vec4f(color, 1.0));
 }

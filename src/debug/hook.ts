@@ -29,6 +29,10 @@ export interface MirrorForgeHook {
   dump?: () => MirrorForgeDump
   setRenderMode?: (n: number) => void
   runParityCheck?: () => Promise<{ agreeRatio: number; maxTErr: number }>
+  // v3 (Feature 07) — quality/determinism controls (presets in F10; the
+  // accumulation switch keeps golden images deterministic).
+  setRenderScale?: (s: number) => void
+  setAccumulationEnabled?: (enabled: boolean) => void
 }
 
 declare global {

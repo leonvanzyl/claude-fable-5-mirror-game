@@ -35,9 +35,11 @@ const MODE_DIRECT: u32 = 5u;
 //   up.xyz       camera up          up.w       time (seconds)
 //   forward.xyz  camera forward     forward.w  pad
 //   resolution   (w, h, 1/w, 1/h) of the trace target
-//   info         (primCount, renderMode, frameIndex, pad) as u32
-//                ('meta' is a WGSL reserved keyword — TS layout.ts calls
-//                 this lane group "meta" in comments; bytes are identical)
+//   info         (primCount, renderMode, rngFrame, pad) as u32 — rngFrame
+//                is FROZEN while moving so the 1-spp image is stably
+//                aliased, never crawling (§3). ('meta' is WGSL-reserved;
+//                TS layout.ts calls this lane group "meta"; bytes identical)
+//   quality      (maxBounces, accumN, jitter, pad) as u32
 struct Frame {
   origin: vec4f,
   right: vec4f,
@@ -45,6 +47,7 @@ struct Frame {
   forward: vec4f,
   resolution: vec4f,
   info: vec4u,
+  quality: vec4u,
 }
 
 @group(0) @binding(0) var<uniform> frame: Frame;
@@ -101,11 +104,12 @@ fn missInfo() -> HitInfo {
 }
 
 // Primary ray generation (REQUIREMENTS §6) with the FIXED y-flip convention:
-//   ndcY = 1 − 2·(py + 0.5)/h
-// Identical formula in src (CPU) — decided once, forever.
-fn cameraRay(px: f32, py: f32) -> Ray {
-  let ndcX = 2.0 * (px + 0.5) * frame.resolution.z - 1.0;
-  let ndcY = 1.0 - 2.0 * (py + 0.5) * frame.resolution.w;
+//   ndcY = 1 − 2·(py + sub)/h, sub = 0.5 at pixel center
+// Identical formula in src (CPU) — decided once, forever. subX/subY allow
+// jittered AA while accumulating (F07).
+fn cameraRaySub(px: f32, py: f32, subX: f32, subY: f32) -> Ray {
+  let ndcX = 2.0 * (px + subX) * frame.resolution.z - 1.0;
+  let ndcY = 1.0 - 2.0 * (py + subY) * frame.resolution.w;
   let tanHalf = frame.origin.w;
   let aspect = frame.right.w;
   let dir = normalize(
@@ -114,6 +118,32 @@ fn cameraRay(px: f32, py: f32) -> Ray {
       + ndcY * tanHalf * frame.up.xyz,
   );
   return Ray(frame.origin.xyz, dir);
+}
+
+fn cameraRay(px: f32, py: f32) -> Ray {
+  return cameraRaySub(px, py, 0.5, 0.5);
+}
+
+// --- RNG: PCG hash seeded by (pixelIndex, frameIndex) (F07 R3) --------------
+
+fn pcgHash(v: u32) -> u32 {
+  let state = v * 747796405u + 2891336453u;
+  let word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+  return (word >> 22u) ^ word;
+}
+
+fn rngInit(pixelIdx: u32, frameIdx: u32) -> u32 {
+  // Both pixel and frame folded through the hash — weak mixing causes
+  // correlation banding (risk #9).
+  return pcgHash(pixelIdx ^ pcgHash(frameIdx + 0x9e3779b9u));
+}
+
+/** Advance the state and return a uniform float in [0, 1). */
+fn rngNext(state: ptr<function, u32>) -> f32 {
+  *state = *state * 747796405u + 2891336453u;
+  let s = *state;
+  let word = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+  return f32((word >> 22u) ^ word) * (1.0 / 4294967296.0);
 }
 
 // Rotate v by unit quaternion q — port of src/math/quat.ts quatRotate
@@ -552,8 +582,9 @@ fn sceneNearestHit(ray: Ray, tMin: f32, tMaxIn: f32) -> SceneHit {
   return sceneNearestHitEx(ray, tMin, tMaxIn, NO_EXCLUDE);
 }
 
-// Representative center point of a primitive (deterministic light sampling,
-// F06; jittered area sampling arrives with accumulation in F07).
+// Representative center point of a primitive (deterministic light sampling
+// while moving; the area-sampled variant below converges to soft shadows
+// while accumulating).
 fn primCenter(i: u32) -> vec3f {
   let p = prims[i];
   let kind = p.info.x;
@@ -563,4 +594,26 @@ fn primCenter(i: u32) -> vec3f {
   // sphere / quad / disc store their center in data0.xyz. Planes are not
   // valid lights.
   return p.data0.xyz;
+}
+
+// Jittered area sample on a light primitive (quad/disc supported; everything
+// else falls back to its center). r1/r2 are uniform [0,1) randoms.
+fn lightSamplePoint(i: u32, r1: f32, r2: f32) -> vec3f {
+  let p = prims[i];
+  let kind = p.info.x;
+  if (kind == KIND_QUAD) {
+    let lx = quatRotate(p.data1, vec3f(1.0, 0.0, 0.0));
+    let ly = quatRotate(p.data1, vec3f(0.0, 1.0, 0.0));
+    let u = (r1 * 2.0 - 1.0) * p.data2.x;
+    let v = (r2 * 2.0 - 1.0) * p.data2.y;
+    return p.data0.xyz + u * lx + v * ly;
+  }
+  if (kind == KIND_DISC) {
+    let lx = quatRotate(p.data1, vec3f(1.0, 0.0, 0.0));
+    let ly = quatRotate(p.data1, vec3f(0.0, 1.0, 0.0));
+    let r = sqrt(r1) * p.data0.w;
+    let theta = r2 * 6.28318530718;
+    return p.data0.xyz + r * cos(theta) * lx + r * sin(theta) * ly;
+  }
+  return primCenter(i);
 }

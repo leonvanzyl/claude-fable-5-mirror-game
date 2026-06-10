@@ -58,7 +58,9 @@ test('f06 lighting: shadows, emissive panel, albedo & direct modes', async ({ pa
     const d = length(toLight)
     const ndotl = Math.max(0, toLight.y / d) // floor normal is +Y
     const shadowRay = makeRay(add(hit.point, scale(hit.normal, EPS_OFFSET)), toLight)
-    // tMax short of the light surface — mirrors the GPU shadow semantics.
+    // tMax short of the light surface — deliberately MORE conservative than
+    // the GPU (2× vs 1× EPS_OFFSET): classification can only err toward
+    // "shadowed", never produce a false lit probe.
     const occluder = nearestHit(shadowRay, SCENE, EPS_T, d - 2 * EPS_OFFSET)
     return { x: cx, y: cy, shadowed: occluder !== null, predicted: ndotl / (d * d) }
   }

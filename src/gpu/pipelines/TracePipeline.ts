@@ -69,6 +69,13 @@ export class TracePipeline {
           visibility: GPUShaderStage.COMPUTE,
           storageTexture: { access: 'write-only', format: 'rgba16float' },
         },
+        {
+          // Accumulation mean — a storage BUFFER, never a read_write storage
+          // texture (rgba16float forbids it in core WebGPU, §3).
+          binding: 1,
+          visibility: GPUShaderStage.COMPUTE,
+          buffer: { type: 'storage' },
+        },
       ],
     })
 
@@ -120,12 +127,19 @@ export class TracePipeline {
     })
   }
 
-  /** Bind group for a (re)created output texture — rebuilt on resize. */
-  createOutputBindGroup(device: GPUDevice, view: GPUTextureView): GPUBindGroup {
+  /** Bind group for (re)created output targets — rebuilt on resize. */
+  createOutputBindGroup(
+    device: GPUDevice,
+    view: GPUTextureView,
+    accumBuffer: GPUBuffer,
+  ): GPUBindGroup {
     return device.createBindGroup({
       label: 'trace-output-bg',
       layout: this.outputLayout,
-      entries: [{ binding: 0, resource: view }],
+      entries: [
+        { binding: 0, resource: view },
+        { binding: 1, resource: { buffer: accumBuffer } },
+      ],
     })
   }
 

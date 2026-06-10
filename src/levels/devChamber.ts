@@ -19,10 +19,17 @@ export function buildDevChamber(): Scene {
 
   const matFloor = scene.addMaterial(makeMaterial({ albedo: vec3(0.55, 0.55, 0.55) }))
   const matWarmWall = scene.addMaterial(makeMaterial({ albedo: vec3(0.7, 0.45, 0.35) }))
-  const matCoolWall = scene.addMaterial(makeMaterial({ albedo: vec3(0.4, 0.5, 0.7) }))
+  // F07: the back wall is a metal mirror — mirror-in-mirror with the chrome
+  // sphere from the default viewpoint.
+  const matCoolWall = scene.addMaterial(
+    makeMaterial({ albedo: vec3(0.85, 0.88, 0.92), roughness: 0.05, metallic: 1 }),
+  )
   const matGreyBox = scene.addMaterial(makeMaterial({ albedo: vec3(0.5, 0.5, 0.5) }))
   const matRedSphere = scene.addMaterial(makeMaterial({ albedo: vec3(0.8, 0.25, 0.2) }))
-  const matTealSphere = scene.addMaterial(makeMaterial({ albedo: vec3(0.2, 0.7, 0.65) }))
+  // F07: chrome sphere.
+  const matTealSphere = scene.addMaterial(
+    makeMaterial({ albedo: vec3(0.95, 0.96, 0.97), roughness: 0, metallic: 1 }),
+  )
   const matPurpleDisc = scene.addMaterial(makeMaterial({ albedo: vec3(0.6, 0.3, 0.7) }))
   const matGoldCapsule = scene.addMaterial(makeMaterial({ albedo: vec3(0.9, 0.7, 0.3) }))
   const matKeyLight = scene.addMaterial(

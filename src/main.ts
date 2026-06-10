@@ -58,9 +58,15 @@ async function boot(): Promise<void> {
   })
   input.attach()
 
-  // Hook v2 (REQUIREMENTS §5.7).
+  // Hook v2/v3 (REQUIREMENTS §5.7).
   hook.setRenderMode = (n: number) => {
     renderer.renderMode = n
+  }
+  hook.setRenderScale = (s: number) => {
+    renderer.renderScale = s
+  }
+  hook.setAccumulationEnabled = (enabled: boolean) => {
+    renderer.accumulator.enabled = enabled
   }
   hook.runParityCheck = () => parity.run()
   hook.dump = (): MirrorForgeDump => ({
@@ -75,7 +81,7 @@ async function boot(): Promise<void> {
     puzzleState: 'none',
     selectedEntityId: -1,
     renderScale: renderer.renderScale,
-    bounces: 0,
+    bounces: renderer.currentBounces,
     resolution: renderer.resolution,
   })
 
@@ -95,6 +101,7 @@ async function boot(): Promise<void> {
     hook.frameMs = frameMs
 
     renderer.frame(now / 1000)
+    hook.accumFrames = renderer.accumulator.accumFrames
 
     hook.frameCount++
     hook.ready = true

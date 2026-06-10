@@ -15,9 +15,12 @@ import type { Material } from '../scene/Material'
 //   up: vec4f,              //  32  xyz up,              w time (seconds)
 //   forward: vec4f,         //  48  xyz forward,         w pad
 //   resolution: vec4f,      //  64  (w, h, 1/w, 1/h)
-//   meta: vec4u,            //  80  (primCount, renderMode, frameIndex, pad)
-// }                         // total 96
-export const FRAME_UNIFORM_SIZE = 96
+//   meta: vec4u,            //  80  (primCount, renderMode, rngFrame, pad)
+//                           //      rngFrame is FROZEN while moving (§3)
+//   quality: vec4u,         //  96  (maxBounces, accumN, jitter, pad)
+//                           //      accumN = samples already in the mean
+// }                         // total 112
+export const FRAME_UNIFORM_SIZE = 112
 
 export interface CameraBasis {
   position: Vec3
@@ -36,7 +39,12 @@ export interface FrameState {
   renderMode: number
   timeSeconds: number
   primCount: number
-  frameIndex: number
+  /** RNG frame seed — frozen while moving, varies while accumulating. */
+  rngFrame: number
+  maxBounces: number
+  /** Samples already in the accumulation mean (0 = overwrite). */
+  accumN: number
+  jitter: boolean
 }
 
 /** Serialize the frame uniform into a FRAME_UNIFORM_SIZE-byte buffer. */
@@ -66,8 +74,12 @@ export function writeFrameUniform(out: ArrayBuffer, f: FrameState): void {
   f32[19] = 1 / f.height
   u32[20] = f.primCount
   u32[21] = f.renderMode
-  u32[22] = f.frameIndex
+  u32[22] = f.rngFrame
   u32[23] = 0
+  u32[24] = f.maxBounces
+  u32[25] = f.accumN
+  u32[26] = f.jitter ? 1 : 0
+  u32[27] = 0
 }
 
 // --- Primitive record (group 1, binding 0: array<Prim>) ---------------------

@@ -12,6 +12,7 @@ import { FRAME_UNIFORM_SIZE, writeFrameUniform, type FrameState } from '../gpu/l
 import { SceneBuffer } from '../gpu/SceneBuffer'
 import type { OrbitCamera } from '../scene/OrbitCamera'
 import type { Scene } from '../scene/Scene'
+import { Accumulator } from './Accumulator'
 
 /** Effective resolution = canvas px × min(DPR, 1.5) × renderScale (§9). */
 export const DPR_CAP = 1.5
@@ -19,6 +20,7 @@ const RESIZE_DEBOUNCE_MS = 100
 
 export class Renderer {
   private outputTexture: GPUTexture | null = null
+  private accumBuffer: GPUBuffer | null = null
   private traceOutputBindGroup: GPUBindGroup | null = null
   private blitSrcBindGroup: GPUBindGroup | null = null
   private readonly frameScratch = new ArrayBuffer(FRAME_UNIFORM_SIZE)
@@ -27,7 +29,8 @@ export class Renderer {
   /** Render mode (REQUIREMENTS §5.6); 0 = beauty, the default since F06. */
   renderMode = 0
   private renderScale_ = 0.75 // medium preset default (§9)
-  private frameIndex = 0
+  /** Progressive-accumulation state machine (F07). */
+  readonly accumulator = new Accumulator()
 
   private canvas: HTMLCanvasElement | null = null
   private resizeObserver: ResizeObserver | null = null
@@ -144,11 +147,22 @@ export class Renderer {
       format: 'rgba16float',
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
     })
+    this.accumBuffer?.destroy()
+    this.accumBuffer = this.gpu.device.createBuffer({
+      label: 'accum-mean',
+      size: w * h * 16, // array<vec4f>
+      usage: GPUBufferUsage.STORAGE,
+    })
     // Rebuild EVERY dependent bind group in the same breath — no frame can
-    // observe a bind group referencing the destroyed texture.
+    // observe a bind group referencing the destroyed texture/buffer.
     const view = this.outputTexture.createView()
-    this.traceOutputBindGroup = this.trace.createOutputBindGroup(this.gpu.device, view)
+    this.traceOutputBindGroup = this.trace.createOutputBindGroup(
+      this.gpu.device,
+      view,
+      this.accumBuffer,
+    )
     this.blitSrcBindGroup = this.blit.createSrcBindGroup(this.gpu.device, view)
+    this.accumulator.invalidate(performance.now())
     this.onInvalidate?.()
   }
 
@@ -171,6 +185,17 @@ export class Renderer {
       materials: () => this.scene.materials,
     })
 
+    const quality = this.accumulator.beginFrame(
+      this.camera.version,
+      this.scene.version,
+      this.renderMode,
+      performance.now(),
+    )
+    if (!quality.dispatch) {
+      // Converged and idle: zero GPU work; the canvas keeps the last frame.
+      return
+    }
+
     const state: FrameState = {
       camera: this.camera.basis(w / h),
       width: w,
@@ -178,7 +203,10 @@ export class Renderer {
       renderMode: this.renderMode,
       timeSeconds,
       primCount: this.sceneBuffer.primCount,
-      frameIndex: this.frameIndex++,
+      rngFrame: quality.rngFrame,
+      maxBounces: quality.maxBounces,
+      accumN: quality.accumN,
+      jitter: quality.jitter,
     }
     writeFrameUniform(this.frameScratch, state)
     this.gpu.device.queue.writeBuffer(this.trace.frameBuffer, 0, this.frameScratch)
@@ -194,6 +222,13 @@ export class Renderer {
     this.gpu.device.queue.submit([encoder.finish()])
   }
 
+  /** Effective bounce budget reported by dump(). */
+  get currentBounces(): number {
+    return this.accumulator.accumFrames > 0
+      ? this.accumulator.bouncesIdle
+      : this.accumulator.bouncesMoving
+  }
+
   get resolution(): [number, number] {
     return [this.traceWidth, this.traceHeight]
   }
@@ -203,6 +238,8 @@ export class Renderer {
     if (this.resizeTimer !== null) window.clearTimeout(this.resizeTimer)
     this.outputTexture?.destroy()
     this.outputTexture = null
+    this.accumBuffer?.destroy()
+    this.accumBuffer = null
     this.sceneBuffer.dispose()
   }
 }

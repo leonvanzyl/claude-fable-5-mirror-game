@@ -23,7 +23,7 @@ import { vec3 } from '../../src/math/vec3'
 
 describe('layout constants', () => {
   it('locks the contract numbers', () => {
-    expect(FRAME_UNIFORM_SIZE).toBe(96)
+    expect(FRAME_UNIFORM_SIZE).toBe(112)
     expect(PRIM_STRIDE_BYTES).toBe(80)
     expect(PRIM_STRIDE_WORDS).toBe(20)
     expect(PRIM_BUDGET).toBe(80)
@@ -54,7 +54,10 @@ describe('writeFrameUniform byte-golden', () => {
       renderMode: 2,
       timeSeconds: 12.25,
       primCount: 9,
-      frameIndex: 1234,
+      rngFrame: 1234,
+      maxBounces: 6,
+      accumN: 77,
+      jitter: true,
     })
     const f32 = new Float32Array(buf)
     const u32 = new Uint32Array(buf)
@@ -87,8 +90,12 @@ describe('writeFrameUniform byte-golden', () => {
     }
     expect(u32[20]).toBe(9) // primCount
     expect(u32[21]).toBe(2) // renderMode
-    expect(u32[22]).toBe(1234) // frameIndex
+    expect(u32[22]).toBe(1234) // rngFrame
     expect(u32[23]).toBe(0) // pad
+    expect(u32[24]).toBe(6) // maxBounces
+    expect(u32[25]).toBe(77) // accumN
+    expect(u32[26]).toBe(1) // jitter
+    expect(u32[27]).toBe(0) // pad
   })
 })
 

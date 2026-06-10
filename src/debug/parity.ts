@@ -160,7 +160,10 @@ export class ParityHarness {
       renderMode: 1,
       timeSeconds: 0,
       primCount: miniChamber.prims.length,
-      frameIndex: 0,
+      rngFrame: 0,
+      maxBounces: 0,
+      accumN: 0,
+      jitter: false,
     })
     this.device.queue.writeBuffer(this.frameBuffer, 0, frameBytes)
 
