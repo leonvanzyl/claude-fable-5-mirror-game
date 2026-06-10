@@ -1,0 +1,131 @@
+/**
+ * Compute trace pass. Bind group plan is LOCKED (REQUIREMENTS §5.5):
+ *   group 0 = frame/camera uniforms
+ *   group 1 = scene + materials + lights (empty until Feature 04)
+ *   group 2 = output targets (storage texture; accumulation buffer in F07)
+ * Workgroup size 8×8 = 64 invocations (under every baseline limit).
+ */
+import commonWgsl from '../../shaders/common.wgsl?raw'
+import traceWgsl from '../../shaders/trace.wgsl?raw'
+import { composeShader, createShaderModuleChecked } from '../ShaderComposer'
+import { FRAME_UNIFORM_SIZE } from '../layout'
+
+export const WORKGROUP_SIZE = 8
+
+export class TracePipeline {
+  private constructor(
+    readonly pipeline: GPUComputePipeline,
+    readonly frameLayout: GPUBindGroupLayout,
+    readonly sceneLayout: GPUBindGroupLayout,
+    readonly outputLayout: GPUBindGroupLayout,
+    readonly frameBuffer: GPUBuffer,
+    readonly frameBindGroup: GPUBindGroup,
+    readonly sceneBindGroup: GPUBindGroup,
+  ) {}
+
+  static async create(device: GPUDevice, errors: string[]): Promise<TracePipeline> {
+    const composed = composeShader('trace', [
+      { name: 'common.wgsl', code: commonWgsl },
+      { name: 'trace.wgsl', code: traceWgsl },
+    ])
+    const module = await createShaderModuleChecked(device, composed, errors)
+
+    device.pushErrorScope('validation')
+
+    const frameLayout = device.createBindGroupLayout({
+      label: 'trace-frame-bgl',
+      entries: [
+        {
+          binding: 0,
+          visibility: GPUShaderStage.COMPUTE,
+          buffer: { type: 'uniform' },
+        },
+      ],
+    })
+    // Group 1 is reserved for the scene (Feature 04) — empty placeholder
+    // keeps the group indices locked per §5.5.
+    const sceneLayout = device.createBindGroupLayout({
+      label: 'trace-scene-bgl',
+      entries: [],
+    })
+    const outputLayout = device.createBindGroupLayout({
+      label: 'trace-output-bgl',
+      entries: [
+        {
+          binding: 0,
+          visibility: GPUShaderStage.COMPUTE,
+          storageTexture: { access: 'write-only', format: 'rgba16float' },
+        },
+      ],
+    })
+
+    const pipeline = device.createComputePipeline({
+      label: 'trace-pipeline',
+      layout: device.createPipelineLayout({
+        label: 'trace-pl',
+        bindGroupLayouts: [frameLayout, sceneLayout, outputLayout],
+      }),
+      compute: { module, entryPoint: 'main' },
+    })
+
+    const frameBuffer = device.createBuffer({
+      label: 'frame-uniform',
+      size: FRAME_UNIFORM_SIZE,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    })
+    const frameBindGroup = device.createBindGroup({
+      label: 'trace-frame-bg',
+      layout: frameLayout,
+      entries: [{ binding: 0, resource: { buffer: frameBuffer } }],
+    })
+    const sceneBindGroup = device.createBindGroup({
+      label: 'trace-scene-bg',
+      layout: sceneLayout,
+      entries: [],
+    })
+
+    const validationError = await device.popErrorScope()
+    if (validationError) {
+      const msg = `trace pipeline validation: ${validationError.message}`
+      errors.push(msg)
+      throw new Error(msg)
+    }
+
+    return new TracePipeline(
+      pipeline,
+      frameLayout,
+      sceneLayout,
+      outputLayout,
+      frameBuffer,
+      frameBindGroup,
+      sceneBindGroup,
+    )
+  }
+
+  /** Bind group for a (re)created output texture — rebuilt on resize. */
+  createOutputBindGroup(device: GPUDevice, view: GPUTextureView): GPUBindGroup {
+    return device.createBindGroup({
+      label: 'trace-output-bg',
+      layout: this.outputLayout,
+      entries: [{ binding: 0, resource: view }],
+    })
+  }
+
+  encode(
+    encoder: GPUCommandEncoder,
+    outputBindGroup: GPUBindGroup,
+    width: number,
+    height: number,
+  ): void {
+    const pass = encoder.beginComputePass({ label: 'trace-pass' })
+    pass.setPipeline(this.pipeline)
+    pass.setBindGroup(0, this.frameBindGroup)
+    pass.setBindGroup(1, this.sceneBindGroup)
+    pass.setBindGroup(2, outputBindGroup)
+    pass.dispatchWorkgroups(
+      Math.ceil(width / WORKGROUP_SIZE),
+      Math.ceil(height / WORKGROUP_SIZE),
+    )
+    pass.end()
+  }
+}

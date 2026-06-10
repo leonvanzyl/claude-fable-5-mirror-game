@@ -9,14 +9,14 @@ The canonical ray-tracer hello-world through the full pipeline: WGSL compute pas
 
 ## Requirements
 
-- [ ] R1. `src/shaders/common.wgsl` (shared structs, constants mirrored from `core/constants.ts`, ray-gen helper) + `trace.wgsl` (compute entry) + `blit.wgsl` (vertex+fragment).
-- [ ] R2. `ShaderComposer`: WGSL has no `#include` — concatenate `common + trace` at module creation and **record per-file line offsets** so `getCompilationInfo()` diagnostics map back to real file/line.
-- [ ] R3. `createShaderModuleChecked()` helper (REQUIREMENTS §5.8): awaits `getCompilationInfo()`, throws formatted errors (translated line numbers), feeds `__mirrorforge.errors`. `pushErrorScope('validation')`/`popErrorScope` around pipeline + bind-group creation. **Mandatory for every shader module from now on.**
-- [ ] R4. TracePipeline: compute, workgroup **8×8** with `if (any(gid.xy >= dims)) { return; }` guard, ceil-div dispatch. Output: `rgba16float` **write-only** storage texture (HDR-ready for F06; never read_write — core WebGPU forbids it for this format).
-- [ ] R5. BlitPipeline: fullscreen triangle (3 vertices, no vertex buffer), samples the storage texture, writes the canvas (preferred format — which is why this pass must exist: `bgra8unorm` is not storage-bindable).
-- [ ] R6. Hardcoded WGSL scene: ground plane + **three spheres at asymmetric positions** (different heights/offsets), fixed camera. Hit → `color = N * 0.5 + 0.5` (normals as RGB). Miss → vertical sky gradient.
-- [ ] R7. Ray generation per REQUIREMENTS §6 with the fixed convention `ndcY = 1 − 2(py + 0.5)/h`. Camera uniform (mat4/vec4-only struct) serialized from TS even though the camera is static — the serializer is reused forever.
-- [ ] R8. Bind group plan locked: g0 = frame/camera uniforms, g1 = scene (unused this feature), g2 = outputs (REQUIREMENTS §5.5).
+- [x] R1. `src/shaders/common.wgsl` (shared structs, constants mirrored from `core/constants.ts`, ray-gen helper) + `trace.wgsl` (compute entry) + `blit.wgsl` (vertex+fragment).
+- [x] R2. `ShaderComposer`: WGSL has no `#include` — concatenate `common + trace` at module creation and **record per-file line offsets** so `getCompilationInfo()` diagnostics map back to real file/line.
+- [x] R3. `createShaderModuleChecked()` helper (REQUIREMENTS §5.8): awaits `getCompilationInfo()`, throws formatted errors (translated line numbers), feeds `__mirrorforge.errors`. `pushErrorScope('validation')`/`popErrorScope` around pipeline + bind-group creation. **Mandatory for every shader module from now on.**
+- [x] R4. TracePipeline: compute, workgroup **8×8** with `if (any(gid.xy >= dims)) { return; }` guard, ceil-div dispatch. Output: `rgba16float` **write-only** storage texture (HDR-ready for F06; never read_write — core WebGPU forbids it for this format).
+- [x] R5. BlitPipeline: fullscreen triangle (3 vertices, no vertex buffer), samples the storage texture, writes the canvas (preferred format — which is why this pass must exist: `bgra8unorm` is not storage-bindable).
+- [x] R6. Hardcoded WGSL scene: ground plane + **three spheres at asymmetric positions** (different heights/offsets), fixed camera. Hit → `color = N * 0.5 + 0.5` (normals as RGB). Miss → vertical sky gradient.
+- [x] R7. Ray generation per REQUIREMENTS §6 with the fixed convention `ndcY = 1 − 2(py + 0.5)/h`. Camera uniform (mat4/vec4-only struct) serialized from TS even though the camera is static — the serializer is reused forever.
+- [x] R8. Bind group plan locked: g0 = frame/camera uniforms, g1 = scene (unused this feature), g2 = outputs (REQUIREMENTS §5.5).
 
 ## Technical implementation
 
@@ -39,7 +39,7 @@ Three RGB-gradient-shaded spheres of different apparent sizes/heights resting ab
 
 ## Acceptance criteria
 
-- [ ] e2e pixel probes (screenshot decode): sphere-center pixel ≈ expected normal color ± tolerance; sky pixel matches gradient hue; **an up/down probe pair that hard-fails if the image is Y-flipped**.
-- [ ] `getCompilationInfo` clean for all modules; `__mirrorforge.errors` empty.
-- [ ] `artifacts/f03-first-image.png` saved; agent visually confirmed it matches "Expected visible result".
-- [ ] `npm run verify` green.
+- [x] e2e pixel probes (screenshot decode): sphere-center pixel ≈ expected normal color ± tolerance; sky pixel matches gradient hue; **an up/down probe pair that hard-fails if the image is Y-flipped**.
+- [x] `getCompilationInfo` clean for all modules; `__mirrorforge.errors` empty.
+- [x] `artifacts/f03-first-image.png` saved; agent visually confirmed it matches "Expected visible result".
+- [x] `npm run verify` green.
