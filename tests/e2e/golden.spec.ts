@@ -11,7 +11,7 @@ import { collectPageErrors, hookSnapshot, waitForReadyOrError } from './utils'
 test('f07 golden: deterministic 1-spp beauty frame matches the golden', async ({ page }) => {
   const errors = collectPageErrors(page)
 
-  await page.goto('/')
+  await page.goto('/?scene=dev')
   await waitForReadyOrError(page)
 
   // Deterministic mode: no accumulation, frozen seed, beauty.

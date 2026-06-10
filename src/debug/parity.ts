@@ -160,6 +160,7 @@ export class ParityHarness {
       renderMode: 1,
       timeSeconds: 0,
       primCount: miniChamber.prims.length,
+      beamCount: 0,
       rngFrame: 0,
       maxBounces: 0,
       accumN: 0,

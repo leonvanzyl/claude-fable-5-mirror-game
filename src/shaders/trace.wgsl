@@ -51,6 +51,60 @@ fn maxComponent(v: vec3f) -> f32 {
   return max(v.x, max(v.y, v.z));
 }
 
+// --- Analytic beam glow (F08, REQUIREMENTS §3) -------------------------------
+// k/(1 + d²·falloff) by closest distance between the view-ray segment and
+// each beam segment — cheap (≤16), and because it runs per bounce the glow
+// appears INSIDE reflections. No post-process bloom.
+
+const GLOW_K: f32 = 0.012;
+const GLOW_FALLOFF: f32 = 50.0;
+
+// Squared closest distance between segments A1–B1 and A2–B2 (Ericson 5.1.9).
+fn segSegDistanceSq(a1: vec3f, b1: vec3f, a2: vec3f, b2: vec3f) -> f32 {
+  let d1 = b1 - a1;
+  let d2 = b2 - a2;
+  let r = a1 - a2;
+  let a = dot(d1, d1);
+  let e = dot(d2, d2);
+  let f = dot(d2, r);
+  let c = dot(d1, r);
+  let b = dot(d1, d2);
+  let denom = a * e - b * b;
+
+  var s = 0.0;
+  if (denom > 1e-12) {
+    s = clamp((b * f - c * e) / denom, 0.0, 1.0);
+  }
+  var t = 0.0;
+  if (e > 1e-12) {
+    t = (b * s + f) / e;
+  }
+  if (t < 0.0) {
+    t = 0.0;
+    s = clamp(-c / max(a, 1e-12), 0.0, 1.0);
+  } else if (t > 1.0) {
+    t = 1.0;
+    s = clamp((b - c) / max(a, 1e-12), 0.0, 1.0);
+  }
+  let p1 = a1 + d1 * s;
+  let p2 = a2 + d2 * t;
+  let diff = p1 - p2;
+  return dot(diff, diff);
+}
+
+fn beamGlow(rayOrigin: vec3f, rayDir: vec3f, tMax: f32) -> vec3f {
+  var glow = vec3f(0.0);
+  let nb = frame.info.w;
+  let rayEnd = rayOrigin + rayDir * tMax;
+  for (var j = 0u; j < nb; j++) {
+    let p = prims[BEAM_SLOT_START + j];
+    let dsq = segSegDistanceSq(rayOrigin, rayEnd, p.data0.xyz, p.data1.xyz);
+    let mat = materials[p.info.y];
+    glow += mat.emissive.rgb * mat.emissive.w * GLOW_K / (1.0 + dsq * GLOW_FALLOFF);
+  }
+  return glow;
+}
+
 // Lambert direct lighting: albedo/π · max(0,N·L) · radiance · 1/d² ·
 // visibility, one shadow ray per light from the EPS_OFFSET-shifted origin.
 // While accumulating (jitter == 1) the light position is area-sampled —
@@ -103,6 +157,15 @@ fn renderBeauty(primary: Ray, rng: ptr<function, u32>) -> vec3f {
 
   for (var bounce = 0u; bounce <= maxBounces; bounce++) {
     let hit = sceneNearestHit(ray, EPS_T, MAX_RAY_DIST);
+
+    // Analytic beam glow along this view segment — per bounce, so the halo
+    // shows up inside mirror reflections too.
+    var glowT = MAX_RAY_DIST;
+    if (hit.hit) {
+      glowT = hit.t;
+    }
+    radiance += throughput * beamGlow(ray.origin, ray.dir, glowT);
+
     if (!hit.hit) {
       radiance += throughput * skyColor(ray.dir);
       break;

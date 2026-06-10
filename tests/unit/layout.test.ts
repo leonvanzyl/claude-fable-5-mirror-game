@@ -55,6 +55,7 @@ describe('writeFrameUniform byte-golden', () => {
       timeSeconds: 12.25,
       primCount: 9,
       rngFrame: 1234,
+      beamCount: 5,
       maxBounces: 6,
       accumN: 77,
       jitter: true,
@@ -91,7 +92,7 @@ describe('writeFrameUniform byte-golden', () => {
     expect(u32[20]).toBe(9) // primCount
     expect(u32[21]).toBe(2) // renderMode
     expect(u32[22]).toBe(1234) // rngFrame
-    expect(u32[23]).toBe(0) // pad
+    expect(u32[23]).toBe(5) // beamCount
     expect(u32[24]).toBe(6) // maxBounces
     expect(u32[25]).toBe(77) // accumN
     expect(u32[26]).toBe(1) // jitter

@@ -10,6 +10,7 @@ import { BlitPipeline } from '../gpu/pipelines/BlitPipeline'
 import { TracePipeline } from '../gpu/pipelines/TracePipeline'
 import { FRAME_UNIFORM_SIZE, writeFrameUniform, type FrameState } from '../gpu/layout'
 import { SceneBuffer } from '../gpu/SceneBuffer'
+import type { Vec3 } from '../math/vec3'
 import type { OrbitCamera } from '../scene/OrbitCamera'
 import type { Scene } from '../scene/Scene'
 import { Accumulator } from './Accumulator'
@@ -203,6 +204,7 @@ export class Renderer {
       renderMode: this.renderMode,
       timeSeconds,
       primCount: this.sceneBuffer.primCount,
+      beamCount: this.sceneBuffer.beamCount,
       rngFrame: quality.rngFrame,
       maxBounces: quality.maxBounces,
       accumN: quality.accumN,
@@ -220,6 +222,15 @@ export class Renderer {
       this.gpu.context.getCurrentTexture().createView(),
     )
     this.gpu.device.queue.submit([encoder.finish()])
+  }
+
+  /**
+   * Update the displayed beam capsules (reserved tail slots). The caller is
+   * responsible for bumping sceneVersion so accumulation resets (R2 — a
+   * forgotten bump means ghost beams).
+   */
+  setBeam(segments: readonly [Vec3, Vec3][], materialIdx: number): void {
+    this.sceneBuffer.writeBeamSegments(segments, materialIdx)
   }
 
   /** Effective bounce budget reported by dump(). */

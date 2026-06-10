@@ -92,7 +92,7 @@ function pickInteriorProbes(w: number, h: number, count: number): { x: number; y
 test('f03/f04 image: GPU pixels match the CPU trace; y-orientation correct', async ({ page }) => {
   const errors = collectPageErrors(page)
 
-  await page.goto('/')
+  await page.goto('/?scene=dev')
   await waitForReadyOrError(page)
 
   const s0 = await hookSnapshot(page)

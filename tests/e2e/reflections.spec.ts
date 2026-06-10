@@ -57,7 +57,7 @@ test('f07 reflections: mirror surfaces show structure; fps floor holds', async (
   test.setTimeout(120_000)
   const errors = collectPageErrors(page)
 
-  await page.goto('/')
+  await page.goto('/?scene=dev')
   await waitForReadyOrError(page)
   const s0 = await hookSnapshot(page)
   expect(s0.errors, s0.errors.join(' | ')).toEqual([])
@@ -103,19 +103,27 @@ test('f07 reflections: mirror surfaces show structure; fps floor holds', async (
 
   // --- Perf floor (THE gate): hook fps ≥ 30 at renderScale 1.0 -------------
   await page.evaluate(() => window.__mirrorforge.setRenderScale!(1.0))
-  // Wait for the new target size, then sample fps while actively
-  // accumulating (renderScale change resets accumulation → dispatching).
+  // Wait for the new target size, then sample fps while ACTIVELY tracing —
+  // samples taken after the 256-frame cap would measure the vsync ceiling
+  // of the paused state, not trace throughput (F07 review finding).
   await page.waitForFunction(
     (expected) => window.__mirrorforge.dump!().resolution[0] === expected,
     Math.round(w * 1.0),
     { timeout: 10_000 },
   )
-  await page.waitForTimeout(1_500) // settle + accumulate actively
+  await page.waitForFunction(() => window.__mirrorforge.accumFrames >= 8, undefined, {
+    timeout: 10_000,
+  })
   const fpsSamples: number[] = []
   for (let i = 0; i < 6; i++) {
-    fpsSamples.push(await page.evaluate(() => window.__mirrorforge.fps))
-    await page.waitForTimeout(250)
+    const s = await page.evaluate(() => ({
+      fps: window.__mirrorforge.fps,
+      n: window.__mirrorforge.accumFrames,
+    }))
+    if (s.n < 250) fpsSamples.push(s.fps) // only while dispatching
+    await page.waitForTimeout(150)
   }
+  expect(fpsSamples.length, 'sampled while actively tracing').toBeGreaterThanOrEqual(3)
   const fps = fpsSamples.reduce((a, b) => a + b, 0) / fpsSamples.length
   writeFileSync(
     'artifacts/f07-state.json',

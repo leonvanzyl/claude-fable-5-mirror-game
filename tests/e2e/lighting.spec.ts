@@ -31,7 +31,7 @@ interface FloorProbe {
 test('f06 lighting: shadows, emissive panel, albedo & direct modes', async ({ page }) => {
   const errors = collectPageErrors(page)
 
-  await page.goto('/')
+  await page.goto('/?scene=dev')
   await waitForReadyOrError(page)
   const s0 = await hookSnapshot(page)
   expect(s0.errors, s0.errors.join(' | ')).toEqual([])

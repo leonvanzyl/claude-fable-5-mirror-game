@@ -20,6 +20,9 @@ const KIND_QUAD: u32 = 3u;
 const KIND_DISC: u32 = 4u;
 const KIND_CAPSULE: u32 = 5u;
 
+// First slot of the reserved beam-segment tail — mirrored from layout.ts.
+const BEAM_SLOT_START: u32 = 64u;
+
 // Debug render modes (REQUIREMENTS §5.6).
 const MODE_BEAUTY: u32 = 0u;
 const MODE_NORMALS: u32 = 1u;
@@ -573,6 +576,23 @@ fn sceneNearestHitEx(ray: Ray, tMin: f32, tMaxIn: f32, excludeIdx: u32) -> Scene
     let h = intersectPrim(ray, i, tMin, localMax);
     if (h.hit) {
       best = SceneHit(true, h.t, h.normal, i);
+    }
+  }
+  // Beam capsules live in the reserved tail region (F08) — display-only
+  // geometry, but it occludes/reflects like everything else.
+  let nb = frame.info.w;
+  for (var j = 0u; j < nb; j++) {
+    let idx = BEAM_SLOT_START + j;
+    if (idx == excludeIdx) {
+      continue;
+    }
+    var localMax = tMaxIn;
+    if (best.hit) {
+      localMax = best.t;
+    }
+    let h = intersectPrim(ray, idx, tMin, localMax);
+    if (h.hit) {
+      best = SceneHit(true, h.t, h.normal, idx);
     }
   }
   return best;

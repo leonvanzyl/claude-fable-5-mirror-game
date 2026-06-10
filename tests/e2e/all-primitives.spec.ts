@@ -37,7 +37,7 @@ function findInteriorPixel(
 test('f04 all primitives: every kind renders; render modes switch', async ({ page }) => {
   const errors = collectPageErrors(page)
 
-  await page.goto('/')
+  await page.goto('/?scene=dev')
   await waitForReadyOrError(page)
 
   const s0 = await hookSnapshot(page)

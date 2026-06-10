@@ -2,15 +2,21 @@
  * Boot, wiring, and RAF loop ownership.
  *
  * The hook is created BEFORE async boot so failure modes are observable from
- * tests. Feature 05: orbit camera + input + renderer-owned resize/DPR.
+ * tests. Feature 08: level1 is the default scene with the gameplay beam;
+ * `?scene=dev` loads the dev chamber (engine test scenes keep their
+ * controlled geometry).
  */
 import { createHook, FrameTimer, type MirrorForgeDump } from './debug/hook'
 import { ParityHarness } from './debug/parity'
+import { beamDisplaySegments, simulateBeam, type BeamResult } from './game/BeamSimulator'
 import { GpuContext } from './gpu/GpuContext'
 import { InputManager } from './input/InputManager'
 import { buildDevChamber, DEV_CAMERA } from './levels/devChamber'
+import { buildLevel1, type LevelData } from './levels/level1'
+import { quatFromAxisAngle } from './math/quat'
+import { vec3 } from './math/vec3'
 import { Renderer } from './render/Renderer'
-import { orbitFromLookAt } from './scene/OrbitCamera'
+import { OrbitCamera, orbitFromLookAt } from './scene/OrbitCamera'
 import { showUnsupportedScreen } from './ui/UnsupportedScreen'
 
 const hook = createHook()
@@ -28,11 +34,30 @@ async function boot(): Promise<void> {
     return
   }
 
+  // Scene selection: level1 (the game) by default; dev chamber for the
+  // engine test suite.
+  const useDevScene = new URLSearchParams(window.location.search).get('scene') === 'dev'
+  let level: LevelData | null = null
+  let scene
+  let camera: OrbitCamera
+  if (useDevScene) {
+    scene = buildDevChamber()
+    camera = orbitFromLookAt(DEV_CAMERA.position, DEV_CAMERA.target, DEV_CAMERA.fovY)
+  } else {
+    level = buildLevel1()
+    scene = level.scene
+    camera = new OrbitCamera(
+      level.camera.azimuth,
+      level.camera.elevation,
+      level.camera.dist,
+      level.camera.target,
+      level.camera.fovY,
+    )
+  }
+
   let gpu: GpuContext
   let renderer: Renderer
   let parity: ParityHarness
-  const scene = buildDevChamber()
-  const camera = orbitFromLookAt(DEV_CAMERA.position, DEV_CAMERA.target, DEV_CAMERA.fovY)
   try {
     gpu = await GpuContext.init(canvas, hook.errors)
     renderer = await Renderer.create(gpu, scene, camera, hook.errors)
@@ -46,10 +71,24 @@ async function boot(): Promise<void> {
 
   renderer.attachCanvas(canvas)
 
+  // --- Gameplay beam (F08): re-simulated ONLY on scene mutation, never per
+  // frame. Each re-sim updates the beam capsules and bumps sceneVersion
+  // (forgetting the bump = ghost beams in accumulation).
+  let beamResult: BeamResult | null = null
+  const resimulateBeam = (): void => {
+    if (!level) return
+    beamResult = simulateBeam(
+      { prims: scene.primitives(), flags: scene.entities.map((e) => e.flags) },
+      level.emitter.origin,
+      level.emitter.dir,
+    )
+    renderer.setBeam(beamDisplaySegments(beamResult), level.beamMaterialIdx)
+    scene.bumpVersion()
+  }
+  resimulateBeam()
+
   const input = new InputManager(canvas, {
     onDrag: (dx, dy) => {
-      // Dragging right orbits the camera left around the target (the scene
-      // appears to follow the cursor); dragging up raises the eye.
       camera.orbit(-dx * ORBIT_SENSITIVITY, dy * ORBIT_SENSITIVITY)
     },
     onWheel: (delta) => {
@@ -58,7 +97,7 @@ async function boot(): Promise<void> {
   })
   input.attach()
 
-  // Hook v2/v3 (REQUIREMENTS §5.7).
+  // Hook (REQUIREMENTS §5.7).
   hook.setRenderMode = (n: number) => {
     renderer.renderMode = n
   }
@@ -69,6 +108,13 @@ async function boot(): Promise<void> {
     renderer.accumulator.enabled = enabled
   }
   hook.runParityCheck = () => parity.run()
+  hook.setMirrorAngle = (id: number, radians: number) => {
+    const entity = scene.get(id)
+    if (!entity) return
+    entity.transform.rotation = quatFromAxisAngle(vec3(0, 1, 0), radians)
+    scene.bumpVersion()
+    resimulateBeam()
+  }
   hook.dump = (): MirrorForgeDump => ({
     camera: {
       azimuth: camera.azimuth,
@@ -77,7 +123,15 @@ async function boot(): Promise<void> {
     },
     primCount: renderer.sceneBuffer.primCount,
     materialCount: renderer.sceneBuffer.materialCount,
-    beam: { segments: [], hitReceiver: false },
+    beam: beamResult
+      ? {
+          segments: beamResult.segments.map(([a, b]) => [
+            [a.x, a.y, a.z] as [number, number, number],
+            [b.x, b.y, b.z] as [number, number, number],
+          ]),
+          hitReceiver: beamResult.hitReceiver,
+        }
+      : { segments: [], hitReceiver: false },
     puzzleState: 'none',
     selectedEntityId: -1,
     renderScale: renderer.renderScale,

@@ -33,6 +33,8 @@ export interface MirrorForgeHook {
   // accumulation switch keeps golden images deterministic).
   setRenderScale?: (s: number) => void
   setAccumulationEnabled?: (enabled: boolean) => void
+  // v4 (Feature 08) — sets a mirror's yaw and re-simulates the beam.
+  setMirrorAngle?: (id: number, radians: number) => void
 }
 
 declare global {
