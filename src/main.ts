@@ -13,6 +13,7 @@ import { showUnsupportedScreen } from './ui/UnsupportedScreen'
 const hook = createHook()
 
 let rafId = 0
+let disposeBoot: (() => void) | null = null
 
 /** HSL → RGB, h/s/l in [0,1]. Local UI helper; src/math stays GPU/DOM-free. */
 function hslToRgb(h: number, s: number, l: number): [number, number, number] {
@@ -55,6 +56,11 @@ async function boot(): Promise<void> {
   resize()
   window.addEventListener('resize', resize)
 
+  disposeBoot = () => {
+    window.removeEventListener('resize', resize)
+    gpu.device.destroy()
+  }
+
   const timer = new FrameTimer()
 
   const frame = (now: number): void => {
@@ -92,9 +98,12 @@ async function boot(): Promise<void> {
 void boot()
 
 // Vite HMR safety (R10): re-executing this module must not spawn a second
-// RAF loop. Cancel the old loop before the new module instance boots.
+// RAF loop. Cancel the old loop and release GPU/DOM resources before the new
+// module instance boots (device.destroy() triggers device.lost with reason
+// 'destroyed', which the funnel correctly treats as orderly teardown).
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     cancelAnimationFrame(rafId)
+    disposeBoot?.()
   })
 }

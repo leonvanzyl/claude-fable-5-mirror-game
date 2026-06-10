@@ -37,7 +37,9 @@ export default defineConfig({
     // Deterministic built app, not the dev server (Feature 01 step 1).
     command: 'npm run build && npm run preview',
     url: 'http://localhost:4173',
-    reuseExistingServer: true,
+    // Never reuse: a stale `vite preview` would silently test an old dist/
+    // and report a false green (F01 review finding).
+    reuseExistingServer: false,
     timeout: 120_000,
   },
 })

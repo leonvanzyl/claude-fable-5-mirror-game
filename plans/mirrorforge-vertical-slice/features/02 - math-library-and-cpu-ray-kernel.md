@@ -9,13 +9,13 @@ A dependency-free math library (`vec3`, `mat4`, `quat`, scalar helpers) and the 
 
 ## Requirements
 
-- [ ] R1. `src/math/`: `vec3.ts` (add/sub/scale/dot/cross/normalize/length/lerp), `mat4.ts` (multiply, inverse, transpose, perspective, lookAt/view-from-basis, transform point/dir), `quat.ts` (from-axis-angle, multiply, rotate-vector, to-mat4), `scalar.ts` (clamp, lerp, approxEq). Plain functions over `{x,y,z}` objects — readability and WGSL-portability over micro-optimization.
-- [ ] R2. `src/core/constants.ts`: `EPS_T`, `EPS_OFFSET = 1e-3`, max ray distance — **the shared contract with WGSL** (REQUIREMENTS §5.3); header comment states it is mirrored in `common.wgsl`.
-- [ ] R3. `src/core/ray.ts` + `src/core/intersect.ts`: per-primitive intersection functions + `nearestHit(ray, prims)` returning `{ t, point, normal, primIndex } | null`. Conventions enforced *here, once*: `t > EPS_T` filtering in one place; normals flipped so `dot(N, rayDir) < 0`.
-- [ ] R4. Box uses the **robust slab method** (inf-safe per-axis min/max form; correct for exactly axis-aligned rays). Quad/disc test in object-local space (ray transformed by inverse quaternion). Capsule = infinite-cylinder quadratic with axis clamping + cap spheres.
-- [ ] R5. `src/core/reflect.ts`: `R = D − 2·dot(D,N)·N`.
-- [ ] R6. `src/levels/fixtures.ts`: small hand-built scenes (e.g. unit sphere at origin; two-mirror periscope; mixed-primitive mini-chamber) reused by vitest now and the F04 parity harness later.
-- [ ] R7. Import purity: nothing in `src/math`/`src/core` imports DOM/GPU/WGSL (REQUIREMENTS §4).
+- [x] R1. `src/math/`: `vec3.ts` (add/sub/scale/dot/cross/normalize/length/lerp), `mat4.ts` (multiply, inverse, transpose, perspective, lookAt/view-from-basis, transform point/dir), `quat.ts` (from-axis-angle, multiply, rotate-vector, to-mat4), `scalar.ts` (clamp, lerp, approxEq). Plain functions over `{x,y,z}` objects — readability and WGSL-portability over micro-optimization.
+- [x] R2. `src/core/constants.ts`: `EPS_T`, `EPS_OFFSET = 1e-3`, max ray distance — **the shared contract with WGSL** (REQUIREMENTS §5.3); header comment states it is mirrored in `common.wgsl`.
+- [x] R3. `src/core/ray.ts` + `src/core/intersect.ts`: per-primitive intersection functions + `nearestHit(ray, prims)` returning `{ t, point, normal, primIndex } | null`. Conventions enforced *here, once*: `t > EPS_T` filtering in one place; normals flipped so `dot(N, rayDir) < 0`.
+- [x] R4. Box uses the **robust slab method** (inf-safe per-axis min/max form; correct for exactly axis-aligned rays). Quad/disc test in object-local space (ray transformed by inverse quaternion). Capsule = infinite-cylinder quadratic with axis clamping + cap spheres.
+- [x] R5. `src/core/reflect.ts`: `R = D − 2·dot(D,N)·N`.
+- [x] R6. `src/levels/fixtures.ts`: small hand-built scenes (e.g. unit sphere at origin; two-mirror periscope; mixed-primitive mini-chamber) reused by vitest now and the F04 parity harness later.
+- [x] R7. Import purity: nothing in `src/math`/`src/core` imports DOM/GPU/WGSL (REQUIREMENTS §4).
 
 ## Technical implementation
 
@@ -34,8 +34,8 @@ Unchanged screen (still Feature 01's hue cycle). The proof is the test suite —
 
 ## Acceptance criteria
 
-- [ ] ~40+ unit tests pass, covering per-primitive **hit / miss / grazing / inside / behind-origin** cases with hand-derivable answers.
-- [ ] `reflect` invariants tested: `|R| = 1`, angle-of-incidence symmetry, `dot(R,N) = −dot(D,N)`.
-- [ ] Property check: for a set of seeded-random rays, every reported hit point satisfies the primitive's surface equation within tolerance.
-- [ ] `nearestHit` picks the correct primitive with overlapping candidates; respects `EPS_T` and max distance.
-- [ ] `npm run verify` green; fixtures exported and consumed by at least one test.
+- [x] ~40+ unit tests pass, covering per-primitive **hit / miss / grazing / inside / behind-origin** cases with hand-derivable answers.
+- [x] `reflect` invariants tested: `|R| = 1`, angle-of-incidence symmetry, `dot(R,N) = −dot(D,N)`.
+- [x] Property check: for a set of seeded-random rays, every reported hit point satisfies the primitive's surface equation within tolerance.
+- [x] `nearestHit` picks the correct primitive with overlapping candidates; respects `EPS_T` and max distance.
+- [x] `npm run verify` green; fixtures exported and consumed by at least one test.
