@@ -16,8 +16,9 @@ import { InputManager } from './input/InputManager'
 import { buildDevChamber, DEV_CAMERA } from './levels/devChamber'
 import { buildLevel1, type LevelData } from './levels/level1'
 import { vec3 } from './math/vec3'
-import { Renderer } from './render/Renderer'
+import { Renderer, type PresetName } from './render/Renderer'
 import { OrbitCamera, orbitFromLookAt } from './scene/OrbitCamera'
+import { DebugOverlay } from './ui/DebugOverlay'
 import { Hud } from './ui/Hud'
 import { showUnsupportedScreen } from './ui/UnsupportedScreen'
 
@@ -166,9 +167,14 @@ async function boot(): Promise<void> {
       }
     },
     onDrag: (dx, dy) => {
-      if (dragMode === 'rotate' && controller && !puzzle.locked) {
-        // Full drag across the canvas ≈ 180°.
-        controller.rotateBy(dx * (Math.PI / Math.max(1, canvas.clientWidth)))
+      if (dragMode === 'rotate') {
+        // A rotate-drag NEVER becomes an orbit mid-gesture — if the win
+        // locks input (or R resets) while dragging, the rest of the drag is
+        // inert rather than lurching the camera (F09 review finding).
+        if (controller && !puzzle.locked) {
+          // Full drag across the canvas ≈ 180°.
+          controller.rotateBy(dx * (Math.PI / Math.max(1, canvas.clientWidth)))
+        }
       } else {
         camera.orbit(-dx * ORBIT_SENSITIVITY, dy * ORBIT_SENSITIVITY)
       }
@@ -219,6 +225,7 @@ async function boot(): Promise<void> {
   hook.resetPuzzle = () => {
     resetPuzzle()
   }
+  hook.readPixels = (x, y, pw, ph) => renderer.readPixels(x, y, pw, ph)
   hook.dump = (): MirrorForgeDump => ({
     camera: {
       azimuth: camera.azimuth,
@@ -243,10 +250,17 @@ async function boot(): Promise<void> {
     resolution: renderer.resolution,
   })
 
+  // Engineer's overlay (F10) — toggled with backtick.
+  const debugOverlay = new DebugOverlay(overlay, hook, {
+    setPreset: (name: PresetName) => renderer.applyPreset(name),
+    getPreset: () => renderer.preset,
+  })
+
   disposeBoot = () => {
     window.removeEventListener('keydown', onKeyDown)
     input.dispose()
     hud?.dispose()
+    debugOverlay.dispose()
     renderer.dispose()
     gpu.device.destroy()
   }

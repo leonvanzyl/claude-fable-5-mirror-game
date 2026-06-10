@@ -63,6 +63,7 @@ export function buildLevel1(): LevelData {
     makeMaterial({ albedo: vec3(0.08, 0.08, 0.09), emissive: vec3(1, 0.6, 0.3), emissiveStrength: 3 }),
   )
   const matReceiver = scene.addMaterial(makeMaterial({ albedo: vec3(0.05, 0.06, 0.07) }))
+  const matRing = scene.addMaterial(makeMaterial({ albedo: vec3(0.02, 0.02, 0.025) }))
   const matChrome = scene.addMaterial(
     makeMaterial({ albedo: vec3(0.95, 0.95, 0.96), roughness: 0, metallic: 1 }),
   )
@@ -120,6 +121,18 @@ export function buildLevel1(): LevelData {
     shape: { kind: 'box', halfExtents: vec3(0.25, 0.25, 0.25) },
     materialIdx: matEmitter,
     flags: FLAG_EMITTER,
+  })
+
+  // Receiver ring: a slightly larger near-black disc just behind the
+  // receiver — the §7 "dark ringed disc" read (F10 polish).
+  scene.add({
+    transform: {
+      position: vec3(RECEIVER_POS.x + 0.02, RECEIVER_POS.y, RECEIVER_POS.z),
+      rotation: quatFromUnitVectors(vec3(0, 0, 1), vec3(-1, 0, 0)),
+      scale: vec3(1, 1, 1),
+    },
+    shape: { kind: 'disc', radius: 0.78 },
+    materialIdx: matRing,
   })
 
   // Receiver: dark disc on the right wall, facing −X, behind the pillar.

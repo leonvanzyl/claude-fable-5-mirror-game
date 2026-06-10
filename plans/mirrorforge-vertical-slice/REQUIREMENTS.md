@@ -240,13 +240,13 @@ Feature 01 copies these into the repo-root `CLAUDE.md` so every build session lo
 
 ## 14. Final acceptance checklist (the demo is done when…)
 
-- [ ] `npm run verify` fully green (typecheck + all unit + all e2e including the acceptance spec).
-- [ ] App boots in Chrome with zero console errors; unsupported browsers get the explanation screen.
-- [ ] Orbit, zoom, select, rotate, reset all work by mouse/keyboard.
-- [ ] Mirror-in-mirror reflections clearly visible; holding still visibly refines the image (soft shadows).
-- [ ] Glowing beam zigzags between mirrors and is visible **inside the reflections**.
-- [ ] Rotating mirrors to the solution lights the receiver, shifts beam color, shows the win banner; reset restores the initial state.
-- [ ] ≥30 fps at renderScale 1.0 on the dev machine; presets change fps measurably.
-- [ ] Debug overlay shows fps/frameMs/accumFrames/primCount/bounces/renderScale and a render-mode switcher.
-- [ ] `artifacts/` contains the per-feature screenshot gallery (f01–f10) suitable for the video.
-- [ ] README documents controls, scripts, architecture map, and the Playwright ladder outcome.
+- [x] `npm run verify` fully green (typecheck + all unit + all e2e including the acceptance spec).
+- [x] App boots in Chrome with zero console errors; unsupported browsers get the explanation screen.
+- [x] Orbit, zoom, select, rotate, reset all work by mouse/keyboard.
+- [x] Mirror-in-mirror reflections clearly visible; holding still visibly refines the image (soft shadows).
+- [x] Glowing beam zigzags between mirrors and is visible **inside the reflections**.
+- [x] Rotating mirrors to the solution lights the receiver, shifts beam color, shows the win banner; reset restores the initial state.
+- [x] ≥30 fps at renderScale 1.0 on the dev machine; presets change fps measurably.
+- [x] Debug overlay shows fps/frameMs/accumFrames/primCount/bounces/renderScale and a render-mode switcher.
+- [x] `artifacts/` contains the per-feature screenshot gallery (f01–f10) suitable for the video.
+- [x] README documents controls, scripts, architecture map, and the Playwright ladder outcome.

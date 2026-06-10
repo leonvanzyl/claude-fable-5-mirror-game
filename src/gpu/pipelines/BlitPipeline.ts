@@ -69,9 +69,16 @@ export class BlitPipeline {
     return new BlitPipeline(pipeline, srcLayout, paramsBuffer)
   }
 
-  /** Write (renderMode, 0, 0, 0) — beauty mode tonemaps, debug passes raw. */
-  writeParams(device: GPUDevice, renderMode: number): void {
-    device.queue.writeBuffer(this.paramsBuffer, 0, new Float32Array([renderMode, 0, 0, 0]))
+  /**
+   * Write (renderMode, grainSeed, 0, 0) — beauty mode tonemaps + polish,
+   * debug passes raw. grainSeed frozen at 0 keeps goldens deterministic.
+   */
+  writeParams(device: GPUDevice, renderMode: number, grainSeed = 0): void {
+    device.queue.writeBuffer(
+      this.paramsBuffer,
+      0,
+      new Float32Array([renderMode, grainSeed, 0, 0]),
+    )
   }
 
   createSrcBindGroup(device: GPUDevice, view: GPUTextureView): GPUBindGroup {

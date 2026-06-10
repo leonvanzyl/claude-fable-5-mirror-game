@@ -37,6 +37,8 @@ export interface MirrorForgeHook {
   setMirrorAngle?: (id: number, radians: number) => void
   // v5 (Feature 09) — full level reset (mirrors, selection, puzzle state).
   resetPuzzle?: () => void
+  // v6 (Feature 10) — dev-only pre-tonemap HDR readback (trace-target px).
+  readPixels?: (x: number, y: number, w: number, h: number) => Promise<Float32Array>
 }
 
 declare global {

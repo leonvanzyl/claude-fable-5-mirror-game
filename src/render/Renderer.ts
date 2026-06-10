@@ -19,6 +19,17 @@ import { Accumulator } from './Accumulator'
 export const DPR_CAP = 1.5
 const RESIZE_DEBOUNCE_MS = 100
 
+/** Quality presets (REQUIREMENTS §9) — applied live, no shader recompile. */
+export type PresetName = 'low' | 'medium' | 'high'
+export const PRESETS: Record<
+  PresetName,
+  { renderScale: number; bouncesMoving: number; bouncesIdle: number }
+> = {
+  low: { renderScale: 0.5, bouncesMoving: 2, bouncesIdle: 4 },
+  medium: { renderScale: 0.75, bouncesMoving: 3, bouncesIdle: 6 },
+  high: { renderScale: 1.0, bouncesMoving: 4, bouncesIdle: 6 },
+}
+
 export class Renderer {
   private outputTexture: GPUTexture | null = null
   private accumBuffer: GPUBuffer | null = null
@@ -32,6 +43,7 @@ export class Renderer {
   private renderScale_ = 0.75 // medium preset default (§9)
   /** Progressive-accumulation state machine (F07). */
   readonly accumulator = new Accumulator()
+  private preset_: PresetName = 'medium'
 
   private canvas: HTMLCanvasElement | null = null
   private resizeObserver: ResizeObserver | null = null
@@ -152,7 +164,8 @@ export class Renderer {
     this.accumBuffer = this.gpu.device.createBuffer({
       label: 'accum-mean',
       size: w * h * 16, // array<vec4f>
-      usage: GPUBufferUsage.STORAGE,
+      // COPY_SRC: readPixels() HDR readback (§5.7) copies from here.
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
     })
     // Rebuild EVERY dependent bind group in the same breath — no frame can
     // observe a bind group referencing the destroyed texture/buffer.
@@ -212,7 +225,7 @@ export class Renderer {
     }
     writeFrameUniform(this.frameScratch, state)
     this.gpu.device.queue.writeBuffer(this.trace.frameBuffer, 0, this.frameScratch)
-    this.blit.writeParams(this.gpu.device, this.renderMode)
+    this.blit.writeParams(this.gpu.device, this.renderMode, quality.rngFrame)
 
     const encoder = this.gpu.device.createCommandEncoder({ label: 'frame' })
     this.trace.encode(encoder, this.sceneBindGroup, this.traceOutputBindGroup!, w, h)
@@ -222,6 +235,56 @@ export class Renderer {
       this.gpu.context.getCurrentTexture().createView(),
     )
     this.gpu.device.queue.submit([encoder.finish()])
+  }
+
+  get preset(): PresetName {
+    return this.preset_
+  }
+
+  /** Apply a quality preset live: knobs first, then the reset (F10 R2). */
+  applyPreset(name: PresetName): void {
+    const p = PRESETS[name]
+    this.preset_ = name
+    this.accumulator.bouncesMoving = p.bouncesMoving
+    this.accumulator.bouncesIdle = p.bouncesIdle
+    this.renderScale = p.renderScale // triggers resize + invalidate
+    this.accumulator.invalidate(performance.now())
+  }
+
+  /**
+   * Dev-only pre-tonemap HDR readback (§5.7 readPixels): copies the
+   * requested rect rows from the accumulation buffer (linear HDR vec4f).
+   * Coordinates are in trace-target pixels.
+   */
+  async readPixels(x: number, y: number, w: number, h: number): Promise<Float32Array> {
+    if (!this.accumBuffer) return new Float32Array(0)
+    const tw = this.traceWidth
+    const x0 = Math.max(0, Math.min(tw - 1, Math.floor(x)))
+    const y0 = Math.max(0, Math.min(this.traceHeight - 1, Math.floor(y)))
+    const rw = Math.max(1, Math.min(tw - x0, Math.floor(w)))
+    const rh = Math.max(1, Math.min(this.traceHeight - y0, Math.floor(h)))
+
+    // Copy whole rows (simplest correct thing for a dev tool), slice in JS.
+    const rowBytes = tw * 16
+    const staging = this.gpu.device.createBuffer({
+      label: 'readpixels-staging',
+      size: rh * rowBytes,
+      usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+    })
+    const encoder = this.gpu.device.createCommandEncoder({ label: 'readpixels' })
+    encoder.copyBufferToBuffer(this.accumBuffer, y0 * rowBytes, staging, 0, rh * rowBytes)
+    this.gpu.device.queue.submit([encoder.finish()])
+    await staging.mapAsync(GPUMapMode.READ)
+    const rows = new Float32Array(staging.getMappedRange().slice(0))
+    staging.unmap()
+    staging.destroy()
+
+    const out = new Float32Array(rw * rh * 4)
+    for (let row = 0; row < rh; row++) {
+      const src = row * tw * 4 + x0 * 4
+      out.set(rows.subarray(src, src + rw * 4), row * rw * 4)
+    }
+    return out
   }
 
   /**

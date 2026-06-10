@@ -182,8 +182,15 @@ fn renderBeauty(primary: Ray, rng: ptr<function, u32>) -> vec3f {
     let metallic = mat.params.x;
     let p = ray.origin + hit.t * ray.dir;
 
-    // Emission is added regardless of surface type.
-    radiance += throughput * mat.emissive.rgb * mat.emissive.w;
+    // Emission — with gentle pulses on the gameplay markers (F10 R3):
+    // EMITTER (bit 2) breathes; RECEIVER (bit 4) pulses when lit (won).
+    var emissiveScale = 1.0;
+    if ((prim.info.z & 2u) != 0u) {
+      emissiveScale = 0.85 + 0.15 * sin(frame.up.w * 3.0);
+    } else if ((prim.info.z & 4u) != 0u) {
+      emissiveScale = 0.8 + 0.2 * sin(frame.up.w * 2.5);
+    }
+    radiance += throughput * mat.emissive.rgb * mat.emissive.w * emissiveScale;
 
     // Selection feedback (F09 R3): pulsing emissive tint on SELECTED prims
     // (bit 32). Screen-space outlines are awkward in a pure ray tracer.

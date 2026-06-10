@@ -29,8 +29,14 @@ fn vsMain(@builtin(vertex_index) vi: u32) -> VsOut {
 }
 
 @group(0) @binding(0) var srcTex: texture_2d<f32>;
-// (renderMode as f32, unused, unused, unused) — byte layout in layout.ts.
+// (renderMode as f32, grainSeed as f32, unused, unused) — layout.ts.
+// grainSeed is the frame's rngFrame: FROZEN (0) while moving or when
+// accumulation is disabled, so golden captures stay deterministic.
 @group(0) @binding(1) var<uniform> blitParams: vec4f;
+
+// Subtle polish constants (F10 R3) — beauty mode only.
+const VIGNETTE_STRENGTH: f32 = 0.32;
+const GRAIN_AMPLITUDE: f32 = 0.0085;
 
 // Narkowicz ACES filmic approximation.
 fn acesTonemap(x: vec3f) -> vec3f {
@@ -42,6 +48,11 @@ fn acesTonemap(x: vec3f) -> vec3f {
   return clamp((x * (a * x + b)) / (x * (c * x + d) + e), vec3f(0.0), vec3f(1.0));
 }
 
+fn grainHash(p: vec2f, seed: f32) -> f32 {
+  let h = dot(p, vec2f(127.1, 311.7)) + seed * 53.731;
+  return fract(sin(h) * 43758.5453) - 0.5;
+}
+
 @fragment
 fn fsMain(in: VsOut) -> @location(0) vec4f {
   let dims = vec2f(textureDimensions(srcTex));
@@ -51,9 +62,15 @@ fn fsMain(in: VsOut) -> @location(0) vec4f {
   let mode = u32(blitParams.x + 0.5);
   if (mode == 0u) {
     // Beauty: linear HDR → ACES → gamma 2.2 (canvas format is non-sRGB).
-    let mapped = acesTonemap(hdr);
-    return vec4f(pow(mapped, vec3f(1.0 / 2.2)), 1.0);
+    var mapped = pow(acesTonemap(hdr), vec3f(1.0 / 2.2));
+    // Vignette: gentle radial falloff.
+    let centered = in.uv - vec2f(0.5);
+    let vig = 1.0 - VIGNETTE_STRENGTH * smoothstep(0.25, 0.72, dot(centered, centered));
+    mapped *= vig;
+    // Film grain: deterministic per (pixel, grainSeed).
+    mapped += vec3f(grainHash(in.uv * dims, blitParams.y) * GRAIN_AMPLITUDE);
+    return vec4f(clamp(mapped, vec3f(0.0), vec3f(1.0)), 1.0);
   }
-  // Debug modes are already display-ready [0,1] values.
+  // Debug modes are already display-ready [0,1] values — no polish applied.
   return vec4f(clamp(hdr, vec3f(0.0), vec3f(1.0)), 1.0);
 }

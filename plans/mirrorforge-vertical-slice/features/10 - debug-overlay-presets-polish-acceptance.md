@@ -9,13 +9,13 @@ Production polish: a DOM debug/perf overlay, quality presets, visual polish in t
 
 ## Requirements
 
-- [ ] R1. `DebugOverlay` (DOM, toggle with backtick): fps, frameMs, accumFrames, primCount, bounces, renderScale, resolution, puzzle state — **reading exclusively from the same data `__mirrorforge` exposes** (one truth source) — plus a render-mode switcher (modes 0–5) and preset selector. Perf numbers from JS rolling frame-time averages; **no `timestamp-query` dependence** (use it only if the feature happens to exist).
-- [ ] R2. Quality presets per REQUIREMENTS §9 (low/medium/high → renderScale 0.5/0.75/1.0, moving bounces 2/3/4, idle bounces 4/6/6) applied live via uniforms — no shader recompile, accumulation reset on switch.
-- [ ] R3. Visual polish (cheap, in existing passes only): vignette + subtle film grain in `blit.wgsl`; emissive pulse animation on emitter and on the win-state receiver; beam color/glow tuning; final material palette pass on level 1 (REQUIREMENTS §7 look: dim chamber, bright beam, dark ringed receiver).
-- [ ] R4. Start experience: F09's start overlay refined — title "MIRRORFORGE", one-line goal, control glyphs; fades on first interaction.
-- [ ] R5. `README.md`: concept, controls, npm scripts, architecture map (one screen), Playwright ladder outcome, performance notes with measured numbers, artifact gallery index.
-- [ ] R6. **Acceptance spec** (`tests/e2e/acceptance.spec.ts`): one test that runs the full checklist — boot (zero errors) → fps floor → orbit/zoom → select → programmatic solve → win visuals (brightness probe) → reset → preset switch changes `renderScale` and fps responds. Saves the final gallery shots.
-- [ ] R7. Stretch (only if everything above is green and fps headroom exists): post-process bloom as a separate opt-in pass. Otherwise explicitly skipped — note it in README.
+- [x] R1. `DebugOverlay` (DOM, toggle with backtick): fps, frameMs, accumFrames, primCount, bounces, renderScale, resolution, puzzle state — **reading exclusively from the same data `__mirrorforge` exposes** (one truth source) — plus a render-mode switcher (modes 0–5) and preset selector. Perf numbers from JS rolling frame-time averages; **no `timestamp-query` dependence** (use it only if the feature happens to exist).
+- [x] R2. Quality presets per REQUIREMENTS §9 (low/medium/high → renderScale 0.5/0.75/1.0, moving bounces 2/3/4, idle bounces 4/6/6) applied live via uniforms — no shader recompile, accumulation reset on switch.
+- [x] R3. Visual polish (cheap, in existing passes only): vignette + subtle film grain in `blit.wgsl`; emissive pulse animation on emitter and on the win-state receiver; beam color/glow tuning; final material palette pass on level 1 (REQUIREMENTS §7 look: dim chamber, bright beam, dark ringed receiver).
+- [x] R4. Start experience: F09's start overlay refined — title "MIRRORFORGE", one-line goal, control glyphs; fades on first interaction.
+- [x] R5. `README.md`: concept, controls, npm scripts, architecture map (one screen), Playwright ladder outcome, performance notes with measured numbers, artifact gallery index.
+- [x] R6. **Acceptance spec** (`tests/e2e/acceptance.spec.ts`): one test that runs the full checklist — boot (zero errors) → fps floor → orbit/zoom → select → programmatic solve → win visuals (brightness probe) → reset → preset switch changes `renderScale` and fps responds. Saves the final gallery shots.
+- [x] R7. Stretch (only if everything above is green and fps headroom exists): post-process bloom as a separate opt-in pass. Otherwise explicitly skipped — note it in README.
 
 ## Technical implementation
 
@@ -32,8 +32,8 @@ The finished demo: dim polished chamber, brilliant glowing beam, mirror-in-mirro
 
 ## Acceptance criteria
 
-- [ ] Acceptance spec green, including: zero `errors`, fps ≥ floor at default preset, programmatic solve → won + receiver brightness jump, reset restores initial dump, preset switch reflected in `dump().renderScale` with measurable fps change.
-- [ ] Full `npm run verify` green — typecheck, all unit suites (math, intersect, reflect, beam, picking, puzzle, layout goldens), parity spec, all e2e.
-- [ ] REQUIREMENTS §14 final checklist walked item by item; every box checked in the feature summary.
-- [ ] `artifacts/f10-final-*.png` gallery reviewed by the agent against this file's "Expected visible result".
-- [ ] README complete and accurate (commands actually work as written).
+- [x] Acceptance spec green, including: zero `errors`, fps ≥ floor at default preset, programmatic solve → won + receiver brightness jump, reset restores initial dump, preset switch reflected in `dump().renderScale` with measurable fps change.
+- [x] Full `npm run verify` green — typecheck, all unit suites (math, intersect, reflect, beam, picking, puzzle, layout goldens), parity spec, all e2e.
+- [x] REQUIREMENTS §14 final checklist walked item by item; every box checked in the feature summary.
+- [x] `artifacts/f10-final-*.png` gallery reviewed by the agent against this file's "Expected visible result".
+- [x] README complete and accurate (commands actually work as written).
