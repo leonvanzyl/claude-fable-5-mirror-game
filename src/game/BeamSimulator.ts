@@ -34,7 +34,15 @@ export interface BeamResult {
  * Beam-segment capsules themselves are excluded from the trace (a re-sim
  * must never collide with the previous beam's display geometry).
  */
-export function simulateBeam(scene: BeamScene, origin: Vec3, dir: Vec3): BeamResult {
+export function simulateBeam(
+  scene: BeamScene,
+  origin: Vec3,
+  dir: Vec3,
+  maxSegments: number = MAX_BEAM_SEGMENTS,
+): BeamResult {
+  // The display tail has exactly MAX_BEAM_SEGMENTS slots — a level can ask
+  // for fewer bounces but never more.
+  const segmentCap = Math.min(maxSegments, MAX_BEAM_SEGMENTS)
   // Filter out display-only beam capsules, keeping original flag alignment.
   const prims: Primitive[] = []
   const flags: number[] = []
@@ -48,7 +56,7 @@ export function simulateBeam(scene: BeamScene, origin: Vec3, dir: Vec3): BeamRes
   let o = origin
   let d = normalize(dir)
 
-  while (segments.length < MAX_BEAM_SEGMENTS) {
+  while (segments.length < segmentCap) {
     const hit = nearestHit({ origin: o, dir: d }, prims)
     if (!hit) {
       segments.push([o, add(o, scale(d, MAX_RAY_DIST))])

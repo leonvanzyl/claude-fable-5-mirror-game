@@ -24,6 +24,11 @@ npm run e2e        # playwright e2e (builds + serves automatically)
 npm run verify     # tsc --noEmit && vitest run && playwright test  ← the gate
 ```
 
+> **Note:** the e2e suite builds and serves on port **4173** with
+> `reuseExistingServer: false` (a stale server must never serve an old
+> build). If a leftover `vite preview` holds that port, the e2e leg fails
+> with a port-in-use error — close it first.
+
 Requires a WebGPU-capable browser (latest Chrome/Edge). Unsupported browsers
 get a screen explaining exactly why.
 

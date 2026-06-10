@@ -124,6 +124,7 @@ async function boot(): Promise<void> {
       { prims: scene.primitives(), flags: scene.entities.map((e) => e.flags) },
       level.emitter.origin,
       level.emitter.dir,
+      level.maxBounces,
     )
     renderer.setBeam(beamDisplaySegments(beamResult), level.beamMaterialIdx)
     scene.bumpVersion()

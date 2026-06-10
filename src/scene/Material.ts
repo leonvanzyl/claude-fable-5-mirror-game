@@ -16,6 +16,18 @@ export interface Material {
   metallic: number
 }
 
+/**
+ * Visual-mirror threshold — ⚠ mirrored as MIRROR_ROUGHNESS_MAX in
+ * trace.wgsl. Surfaces below this roughness continue the reflection chain.
+ * Level validation uses it to keep the gameplay FLAG_MIRROR and the visual
+ * mirror definition in agreement (final-review debt item #2).
+ */
+export const MIRROR_ROUGHNESS_MAX = 0.2
+
+export function isVisuallyMirror(material: Material): boolean {
+  return material.roughness < MIRROR_ROUGHNESS_MAX
+}
+
 export function makeMaterial(partial: Partial<Material> = {}): Material {
   return {
     albedo: partial.albedo ?? vec3(0.5, 0.5, 0.5),

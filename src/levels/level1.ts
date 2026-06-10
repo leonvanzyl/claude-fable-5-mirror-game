@@ -15,7 +15,7 @@ import {
   FLAG_PICKABLE,
   FLAG_RECEIVER,
 } from '../scene/Entity'
-import { makeMaterial } from '../scene/Material'
+import { isVisuallyMirror, makeMaterial } from '../scene/Material'
 import { Scene } from '../scene/Scene'
 
 export interface LevelData {
@@ -233,6 +233,16 @@ export function buildLevel1(): LevelData {
     shape: { kind: 'quad', halfX: 1.4, halfY: 1.4 },
     materialIdx: matKeyLight,
   })
+
+  // Author-error guard: every gameplay mirror (FLAG_MIRROR) must also LOOK
+  // like a mirror, or the beam would bounce off a visually diffuse surface.
+  for (const e of scene.entities) {
+    if ((e.flags & FLAG_MIRROR) !== 0 && !isVisuallyMirror(scene.materials[e.materialIdx]!)) {
+      throw new Error(
+        `level1: entity ${e.id} is FLAG_MIRROR but its material is not a visual mirror`,
+      )
+    }
+  }
 
   return {
     name: 'level-1',
